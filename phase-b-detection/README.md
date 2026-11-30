@@ -1,6 +1,6 @@
 # Phase B: a detection pack, validated against ATT&CK
 
-This writeup is in draft. Every number in it comes from the generated results section below.
+Every number in this writeup comes from the generated results section below.
 
 Phase B asks one question of every rule in the pack. Did it fire on the real thing? A rule
 counts as validated only when it raised a live alert from the Windows endpoint inside the

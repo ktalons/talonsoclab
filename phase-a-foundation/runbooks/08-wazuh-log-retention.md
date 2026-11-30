@@ -208,10 +208,13 @@ only, so the column is no evidence either way; the journal is:
 - [x] `systemd-analyze verify` silent on all three units; `UnsetEnvironment` lists the three
       overrides; the handler shows `LoadState=loaded`; the drill raised one 40704
       *(2026-10-13 22:48Z)*
-- [ ] 46 days after the first run, `_count` on `wazuh-alerts-*` with `timestamp` older than
-      `now-46d` is 0, and a `min` aggregation on `timestamp` puts the oldest alert 45 to 46 days
+- [x] 46 days after the first run, `_count` on `wazuh-alerts-*` with `timestamp` older than
+      `now-46d` is 0, and a `min` aggregation on `timestamp` puts the oldest alert 44 to 45 days
       back. The second check is the positive control: a count of 0 also comes from an unmapped
-      field or from there being no old data at all
+      field or from there being no old data at all. This line first said 45 to 46 days. The
+      policy deletes an index 45 days after its creation, which is midnight UTC of its day,
+      so the oldest alert sits 44 to 45 days back *(2026-11-30 13:09Z: 0 older than 46 days;
+      oldest alert 2026-10-17 00:00:00Z, 44 days 13 hours back)*
 - [x] Scratch-stack suite passes (15 cases), including the read-only month, a symlinked month
       folder, the TERM signal, a broken compose file in the working directory and the non-root
       live refusal
