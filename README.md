@@ -17,7 +17,26 @@
 
 <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> complete &nbsp;·&nbsp; 🚧 in progress &nbsp;·&nbsp; ⏭ next &nbsp;·&nbsp; 🔴 not started
 
-Phase A closed on 2026-10-25 with the stack hardened: host timers with failure alerts, 14-day log retention, no secret in any process's arguments, credentials rotated, and age-encrypted backups the SIEM itself watches. Phase B closed on 2026-11-30. It is detection engineering: the noise baseline measured first, then a pack of Sigma rules ported to Wazuh by hand, each mapped to MITRE ATT&CK and pinned by test cases. The pack was run against Atomic Red Team tests on a real Windows endpoint. A rule counts as validated only if it raised a live alert inside its test's window. The results, the misses and how to recompute every number are in the [Phase B writeup](phase-b-detection/README.md).
+<details>
+<summary>Milestones: what each closed phase delivered</summary>
+
+**Phase A: foundation and hardening** (closed 2026-10-25)
+
+- Host timers with failure alerts
+- 14-day log retention
+- No secret in any process's arguments
+- Credentials rotated
+- Age-encrypted backups the SIEM itself watches
+
+**Phase B: detection engineering** (closed 2026-11-30)
+
+- The noise baseline measured first
+- A pack of Sigma rules ported to Wazuh by hand, each mapped to MITRE ATT&CK and pinned by test cases
+- The pack run against Atomic Red Team tests on a real Windows endpoint
+- A rule counts as validated only if it raised a live alert inside its test's window
+- The results, the misses and how to recompute every number: [Phase B writeup](phase-b-detection/README.md)
+
+</details>
 
 ## Why
 
