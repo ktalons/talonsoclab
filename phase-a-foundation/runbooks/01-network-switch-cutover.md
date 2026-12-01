@@ -94,8 +94,8 @@ hard-coded on the box.
 - [x] BIOS After Power Loss = Power On; deep sleep disabled
 - [x] Switch admin password changed off the default *(2026-10-13; originally deferred to Phase
       C, with VLANs)*
-- [ ] Switch mgmt IP moved onto the LAN *(originally deferred to Phase C, with VLANs; whether it
-      has moved is not recorded)*
+- [ ] Switch mgmt IP moved onto the LAN *(not recorded as done; settled with the Phase C VLAN
+      work, which also brings this runbook's VLAN lines up to date)*
 
 Left unconfigured on purpose: **802.1Q VLANs** (segmenting management / victim / sensor —
 Phase C) and **SPAN**. The sensor now exists (Suricata on the EliteDesk, runbook 06) and sees

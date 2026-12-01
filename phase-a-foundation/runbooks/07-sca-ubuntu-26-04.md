@@ -182,5 +182,6 @@ expects `title:`.
 - [x] Compared against Wazuh's official `cis_ubuntu26-04.yml`: 279/279 check labels identical,
       so this adaptation matches upstream's content; kept only because upstream's is 5.x-schema
       and absent from every 4.x tag
-- [ ] The 25 audit-rule failures (35725–35749) worked into the auditd ruleset: **Phase B**
+- [ ] The 25 audit-rule failures (35725–35749) worked into the auditd ruleset *(left out of
+      Phase B as hardening, not detection, since they would move its noise baseline; still open)*
 - [ ] Swap to the upstream policy once a 4.x release (or the 5.x upgrade) ships it

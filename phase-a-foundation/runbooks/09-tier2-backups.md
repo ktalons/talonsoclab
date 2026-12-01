@@ -422,32 +422,33 @@ collide and sort in time order.
 
 ## Acceptance
 
-- [ ] Refusals leave the stack untouched: missing, doubled or malformed recipient, a stopped
+- [x] Refusals leave the stack untouched: missing, doubled or malformed recipient, a stopped
       service, a changed config-mount file, a replaced single-file bind, a changed compose
-      definition, a moved or missing image tag, a second run holding the lock
-- [ ] A run writes exactly four `.tar.gz.age` archives, no plaintext archive on any disk, and the
+      definition, a moved or missing image tag, a second run holding the lock *(ISC-63, closed 2026-10-21)*
+- [x] A run writes exactly four `.tar.gz.age` archives, no plaintext archive on any disk, and the
       stack comes back with `0-wazuh-init: exited 0`, also when the run is killed mid-archive,
       SIGKILL included; restart steps that keep failing are retried, reported, and left to the
-      watchdog
-- [ ] On the drive, every archive fails `tar -tzf` raw and passes `age -d | tar -tzf -`; a link
-      on the way or a drive that goes away mid-run stops the run before it writes
-- [ ] The restore test matches; a planted difference fails the run and leaves the marker, also
-      one level down in `rules/custom/`
-- [ ] The marker moves only after a verified run; the drive keeps three snapshots, the box one;
-      only stamp directories holding a `MANIFEST` are pruned, and a failed delete exits 3
-- [ ] `tools/tier2-restore.sh` refuses a bad snapshot, a running stack or an existing volume,
+      watchdog *(ISC-64)*
+- [x] On the drive, every archive fails `tar -tzf` raw and passes `age -d | tar -tzf -`; a link
+      on the way or a drive that goes away mid-run stops the run before it writes *(ISC-65)*
+- [x] The restore test matches; a planted difference fails the run and leaves the marker, also
+      one level down in `rules/custom/` *(ISC-66)*
+- [x] The marker moves only after a verified run; the drive keeps three snapshots, the box one;
+      only stamp directories holding a `MANIFEST` are pruned, and a failed delete exits 3 *(ISC-67)*
+- [x] `tools/tier2-restore.sh` refuses a bad snapshot, a running stack or an existing volume,
       cleans up after an interrupted run, and a restore plus `bin/tier2-start` brings back the
-      planted state with a clean init
-- [ ] `bin/tier2-start` refuses, and starts nothing, after a restore killed mid-stream: with no
+      planted state with a clean init *(ISC-70; restore suite 57/57)*
+- [x] `bin/tier2-start` refuses, and starts nothing, after a restore killed mid-stream: with no
       record, a stale record, its own token with a volume missing, a malformed record, or an
-      unlabelled volume; a restore whose record cannot be written removes its volumes
-- [ ] 100320 on a fresh marker; 100321 level 10 on none, over 7 days, and every ERROR shape; a
-      back-dated marker alerts within one probe interval
-- [ ] No age identity anywhere on the box or in the repo
-- [ ] Installed by one force-recreate; the first real backup verifies; the first 100320 reaches
-      the indexer
-- [ ] The backup hold (F7, ISC-170, 172 and 175): a normal run ends with no hold and a held run
+      unlabelled volume; a restore whose record cannot be written removes its volumes *(restore
+      suite 57/57)*
+- [x] 100320 on a fresh marker; 100321 level 10 on none, over 7 days, and every ERROR shape; a
+      back-dated marker alerts within one probe interval *(ISC-68; live 2026-10-22)*
+- [x] No age identity anywhere on the box or in the repo *(ISC-69)*
+- [x] Installed by one force-recreate; the first real backup verifies; the first 100320 reaches
+      the indexer *(ISC-71, 2026-10-22: first snapshot sealed and verified, first 100320 indexed)*
+- [x] The backup hold (F7, ISC-170, 172 and 175): a normal run ends with no hold and a held run
       with one; under a hold a plain start, `restart`, a daemon restart and a reboot install
       nothing and the init exits 75, and the same start without it installs and exits 0; a
-      backup, `bin/tier2-start` and `bin/tier2-hold release` refuse as stated. The scratch
-      drills for it are written and have not run yet
+      backup, `bin/tier2-start` and `bin/tier2-hold release` refuse as stated *(closed
+      2026-11-25: the scratch drills for ISC-170, 172 and 175 ran clean)*
