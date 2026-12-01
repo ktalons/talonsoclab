@@ -1,0 +1,41 @@
+# Documentation
+
+Every page in TalonSocLab, by phase, and what it covers.
+
+## Phase A: foundation SOC stack
+
+| Page | What it covers |
+|---|---|
+| [Phase A overview](../phase-a-foundation/README.md) | The runbook order, acceptance, what Phase A left out, and the CASA feed |
+| [00 Host: Ubuntu Server and Docker](../phase-a-foundation/runbooks/00-host-ubuntu-docker.md) | Moving the SOC host from Windows to Ubuntu Server with Docker |
+| [01 Network cutover](../phase-a-foundation/runbooks/01-network-switch-cutover.md) | WiFi to wired through the smart switch |
+| [02 Wazuh 4.14 upgrade](../phase-a-foundation/runbooks/02-wazuh-4.14-upgrade.md) | Wazuh 4.9.2 to 4.14.6 as a clean rebuild |
+| [03 Windows SSH access](../phase-a-foundation/runbooks/03-windows-ssh-access.md) | SSH into the Windows endpoint |
+| [04 Windows agent and Sysmon](../phase-a-foundation/runbooks/04-windows-agent-sysmon.md) | The Wazuh agent and Sysmon on the Windows endpoint |
+| [05 Wazuh agent updates](../phase-a-foundation/runbooks/05-wazuh-agent-update.md) | Agent version management on the Ubuntu host |
+| [06 Suricata and dashboards](../phase-a-foundation/runbooks/06-suricata-ids-dashboards.md) | Suricata IDS on the host NIC and the SOC Overview dashboard |
+| [07 SCA on Ubuntu 26.04](../phase-a-foundation/runbooks/07-sca-ubuntu-26-04.md) | Adapting the shipped CIS policy |
+| [08 Log retention](../phase-a-foundation/runbooks/08-wazuh-log-retention.md) | 14 days of dated manager logs on disk |
+| [09 Tier 2 backups](../phase-a-foundation/runbooks/09-tier2-backups.md) | Encrypted volume snapshots on an external drive |
+| [10 Wazuh in-place upgrade](../phase-a-foundation/runbooks/10-wazuh-inplace-upgrade.md) | 4.14.6 to 4.14.9 with volumes kept |
+
+## Phase B: detection engineering
+
+| Page | What it covers |
+|---|---|
+| [Phase B writeup](../phase-b-detection/README.md) | One rule end to end, the validation results, and the misses with their causes |
+| [Noise baseline](../phase-b-detection/NOISE-BASELINE.md) | The alert volume measured before any rule was written |
+| [Sigma constructs](../phase-b-detection/CONSTRUCTS.md) | Every Sigma construct the 18 ports met and how each is written in Wazuh XML |
+
+## Deployment and tools
+
+| Page | What it covers |
+|---|---|
+| [soc-recon](../deploy/soc-recon/README.md) | The compose stack: two workloads on one box |
+| [AppArmor profiles](../deploy/soc-recon/apparmor/README.md) | One profile per service |
+| [Credential rotation](../deploy/soc-recon/wazuh/SECURITY.md) | Rotating the stack off Wazuh's published default credentials, and verifying it |
+| [ISM retention policies](../deploy/soc-recon/wazuh/ism/README.md) | Index State Management policies for the Wazuh indexer, kept in git |
+| [Shared agent-group configs](../deploy/soc-recon/wazuh/shared/README.md) | Config the manager pushes to agents by group |
+| [Tools](../tools/README.md) | The lab's TypeScript tools, including the coverage gate and the Atomic Red Team harness |
+
+[Back to the README](../README.md)

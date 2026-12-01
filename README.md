@@ -23,6 +23,19 @@ Phase A closed on 2026-10-25 with the stack hardened: host timers with failure a
 
 This is my first home lab. I learn by building the thing instead of reading about it, so I'm standing up a small SOC end to end and keeping it public for anyone coming up behind me.
 
+## Documentation
+
+- [Phase A overview](phase-a-foundation/README.md): the stack, its eleven runbooks, and acceptance
+- [Phase B writeup](phase-b-detection/README.md): the rule pack, its validation, and every miss with its cause
+- [Tools](tools/README.md): leakcheck, the rule pipeline, the Atomic Red Team harness, and the coverage gate
+- [Documentation index](docs/README.md): every page in the repo, by phase
+
+## Contributing and security
+
+Issues and corrections are welcome. Report anything security-related privately, as the
+[account security policy](https://github.com/ktalons/.github/blob/main/SECURITY.md) describes,
+rather than in a public issue.
+
 ## Follow along
 
 <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> Project page: <https://ktalons.github.io/projects/talonsoclab/><br>
