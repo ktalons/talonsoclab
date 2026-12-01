@@ -36,6 +36,7 @@ Every page in TalonSocLab, by phase, and what it covers.
 | [Credential rotation](../deploy/soc-recon/wazuh/SECURITY.md) | Rotating the stack off Wazuh's published default credentials, and verifying it |
 | [ISM retention policies](../deploy/soc-recon/wazuh/ism/README.md) | Index State Management policies for the Wazuh indexer, kept in git |
 | [Shared agent-group configs](../deploy/soc-recon/wazuh/shared/README.md) | Config the manager pushes to agents by group |
+| [Security policy](../SECURITY.md) | How to report a vulnerability privately |
 | [Tools](../tools/README.md) | The lab's TypeScript tools, including the coverage gate and the Atomic Red Team harness |
 
 [Back to the README](../README.md)

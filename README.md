@@ -4,6 +4,7 @@
 [![Last commit](https://img.shields.io/github/last-commit/ktalons/talonsoclab)](https://github.com/ktalons/talonsoclab/commits/main)
 [![Wazuh](https://img.shields.io/badge/Wazuh-4.14-blue)](https://wazuh.com/)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red)](https://attack.mitre.org/)
+[![Report a vulnerability](https://img.shields.io/badge/security-report_a_vulnerability-d73a49?logo=github)](https://github.com/ktalons/talonsoclab/security/advisories/new)
 
 ## Status
 
@@ -51,9 +52,9 @@ This is my first home lab. I learn by building the thing instead of reading abou
 
 ## Contributing and security
 
-Issues and corrections are welcome. Report anything security-related privately, as the
-[account security policy](https://github.com/ktalons/.github/blob/main/SECURITY.md) describes,
-rather than in a public issue.
+Issues and corrections are welcome. Report anything security-related privately through the
+[advisory form](https://github.com/ktalons/talonsoclab/security/advisories/new), never in a
+public issue; [SECURITY.md](SECURITY.md) has the details.
 
 ## Follow along
 
