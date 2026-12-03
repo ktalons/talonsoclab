@@ -1296,3 +1296,72 @@ describe("self-test and CLI", () => {
     expect(cli("check-prereqs", "--host", "x", "--manager", "y", "--all").exitCode).toBe(EXIT.refused);
   });
 });
+
+describe("clock gap (ISC-317)", () => {
+  // fe53e878 validates 100412 (EID 22 pack), 97116a3f validates 100343 (EID 3 pack); SAFE_TWO's rules are in neither.
+  const NET = AL.tests.find((t) => t.guid.startsWith("fe53e878")) as AllowEntry;
+  const WSCRIPT = AL.tests.find((t) => t.guid.startsWith("97116a3f")) as AllowEntry;
+  const gap = (lagSeconds: number | null) => ({ ...cleanDell(FIX.m), clock: lagSeconds === null ? null : { lagSeconds } });
+
+  test("an EID 22 pack test under the limit gets one clock step between the gate and the restore point", () => {
+    const logged: string[] = [];
+    const r = session(gap(0.05), { guids: [NET.guid], log: (l) => logged.push(l) });
+    expect(r.out.exit).toBe(EXIT.ok);
+    expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock", "restore-point", "snapshot", "run", "cleanup", "snapshot", "gate"]);
+    expect(logged.some((l) => /^CLOCK Sysmon's DNS event time trails the system clock by 0\.050 s/.test(l))).toBe(true);
+  });
+
+  test("a gap over 1 second refuses before any test, naming the rule and the gap", () => {
+    const r = session(gap(1.98), { guids: [WSCRIPT.guid, SAFE_TWO[0].guid] });
+    expect(r.out.exit).toBe(EXIT.setup);
+    expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock"]);
+    expect(r.written.length).toBe(0);
+    expect(r.out.messages.join()).toContain("100343");
+    expect(r.out.messages.join()).toContain("1.980 s");
+  });
+
+  test("just under 1 second, the lookup included, still proceeds", () => {
+    expect(session(gap(0.99), { guids: [NET.guid] }).out.exit).toBe(EXIT.ok);
+    expect(session(gap(1), { guids: [NET.guid] }).out.exit).toBe(EXIT.setup);
+  });
+
+  test("a lead over 1 second refuses as well", () => {
+    expect(session(gap(-1.5), { guids: [NET.guid] }).out.exit).toBe(EXIT.setup);
+  });
+
+  test("no DNS event for the lookup refuses, since the gap cannot be measured", () => {
+    const r = session(gap(null), { guids: [NET.guid] });
+    expect(r.out.exit).toBe(EXIT.setup);
+    expect(r.out.messages.join()).toContain("cannot be measured");
+    expect(count(r, "restore-point")).toBe(0);
+  });
+
+  test("tests outside the EID 3 and EID 22 packs send no clock step", () => {
+    const r = session(gap(5));
+    expect(r.out.exit).toBe(EXIT.ok);
+    expect(count(r, "clock")).toBe(0);
+  });
+
+  test("check-prereqs reports a gap over the limit as not met and still reads every test", () => {
+    const r = session(gap(1.98), { mode: "check-prereqs", guids: [NET.guid] });
+    expect(r.out.exit).toBe(EXIT.failed);
+    expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock", "prereqs"]);
+    expect(r.out.messages.join()).toContain("1.980 s");
+  });
+
+  test("a malformed clock answer is a setup failure", () => {
+    for (const bad of [{ step: "clock" }, { step: "clock", before: "now", after: "2026-11-22T03:00:00Z", event: null }, { step: "clock", before: "2026-11-22T03:00:00Z", after: "2026-11-22T03:00:00Z", event: 5 }]) {
+      const r = session(gap(0), { guids: [NET.guid] }, (step) => (step === "clock" ? answer(bad) : undefined));
+      expect(r.out.exit).toBe(EXIT.setup);
+      expect(count(r, "restore-point")).toBe(0);
+    }
+  });
+
+  test("the clock step's script looks up the Dell's own name and matches its own process id", () => {
+    const r = session(gap(0), { guids: [NET.guid] });
+    const payload = r.sent.find((s) => s.step === "clock")?.payload ?? "";
+    expect(payload).toContain("GetHostAddresses($env:COMPUTERNAME)");
+    expect(payload).toContain("$PID");
+    expect(payload).toContain("Microsoft-Windows-Sysmon/Operational");
+  });
+});

@@ -72,6 +72,15 @@ const TIMEOUT_MAX_S = 1800;
 // Slack on top of the module's own timeout: module import, re-hashing the staged tree, the gate.
 const STEP_SLACK_MS = 240_000;
 const GATE_MS = 300_000;
+// The clock step waits up to 20 s on the Dell for Sysmon to write the lookup's event 22.
+const CLOCK_MS = 120_000;
+// NOTE: Sysmon stamps events 3 and 22 from ETW sessions on the Performance clock, which do not
+// follow the time service, so their times drift from event 1's with uptime (ISA 2026-12-03 12:00).
+// Past about a second Sysmon cannot name the process and a pack rule cannot validate.
+export const CLOCK_LIMIT_S = 1;
+// The pack keeps each event's rules in its own file, so a test needs the clock step when one of
+// its rules lives in the EID 3 or EID 22 file.
+const CLOCK_PACK_FILE = /(?:^|\/)local_eid(?:3|22)_pack\.xml$/;
 const RESTORE_MS = 600_000;
 const SNAPSHOT_MS = 600_000;
 const GIT_MS = 30_000;
@@ -855,6 +864,28 @@ $ids = [ordered]@{ computer = [string]$env:COMPUTERNAME; user = [string]$env:USE
 Send-Answer ([ordered]@{ step = 'gate'; utc = [DateTime]::UtcNow.ToString('o'); elevated = [bool](Test-Elevated); ids = $ids; defender = (Get-DefenderState); listing = $l; frequency = (Get-RestoreFrequency) })
 `;
 
+// A lookup of the Dell's own name from this process, then the event 22 Sysmon writes for it,
+// matched by this process id and the name. Read-only: a name lookup changes nothing.
+const PS_CLOCK = String.raw`# talonsoclab-art step=clock
+$before = [DateTime]::UtcNow
+try { [void][System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) } catch { }
+$after = [DateTime]::UtcNow
+$found = $null
+$deadline = [DateTime]::UtcNow.AddSeconds(20)
+while ($null -eq $found -and [DateTime]::UtcNow -lt $deadline) {
+  Start-Sleep -Milliseconds 500
+  foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 22; StartTime = $before.ToLocalTime().AddMinutes(-5) } -ErrorAction SilentlyContinue)) {
+    $d = @{}
+    foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$x.Name] = [string]$x.'#text' }
+    if ($d['ProcessId'] -eq [string]$PID -and $d['QueryName'] -ieq $env:COMPUTERNAME) {
+      $found = [DateTime]::ParseExact($d['UtcTime'], 'yyyy-MM-dd HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal').ToString('o')
+      break
+    }
+  }
+}
+Send-Answer ([ordered]@{ step = 'clock'; before = $before.ToString('o'); after = $after.ToString('o'); event = $found })
+`;
+
 const PS_RESTORE = String.raw`# talonsoclab-art step=restore-point
 $d = '@@DESC@@'
 $before = Get-PointCount $d
@@ -1053,6 +1084,7 @@ Send-Answer ([ordered]@{ step = $Mode; refused = $refused; start = $start; end =
 export type StepMode = "run" | "cleanup" | "prereqs";
 
 export const gateScript = () => PS_LIB + PS_GATE;
+export const clockScript = () => PS_LIB + PS_CLOCK;
 export const snapshotScript = () => PS_LIB + PS_SNAPSHOT;
 
 export function restoreScript(desc: string): string {
@@ -1336,6 +1368,42 @@ export function parseGate(o: Record<string, unknown>): GateAnswer {
   };
 }
 
+export interface ClockAnswer {
+  before: string;
+  after: string;
+  event: string | null;
+}
+
+export function parseClock(o: Record<string, unknown>): ClockAnswer {
+  const step = "clock";
+  const before = utcOf(o, "before", step);
+  const after = utcOf(o, "after", step);
+  if (Date.parse(after) < Date.parse(before)) shape(step, "after");
+  if (o.event !== null && typeof o.event !== "string") shape(step, "event");
+  return { before, after, event: o.event === null ? null : utcOf(o, "event", step) };
+}
+
+/** The lookup's event time against the system clock: the lag from the read before it, the lookup's
+ * length, and whether the worse end of that window is past the limit. Null lag: no event answered. */
+export function clockVerdict(c: ClockAnswer): { lagSeconds: number | null; lookupMs: number; over: boolean } {
+  const lookupMs = Date.parse(c.after) - Date.parse(c.before);
+  if (c.event === null) return { lagSeconds: null, lookupMs, over: true };
+  const ev = Date.parse(c.event);
+  const lagSeconds = (Date.parse(c.before) - ev) / 1000;
+  const worst = Math.max(Math.abs(lagSeconds), Math.abs((Date.parse(c.after) - ev) / 1000));
+  return { lagSeconds, lookupMs, over: worst > CLOCK_LIMIT_S };
+}
+
+/** Rule ids that live in the EID 3 or EID 22 pack file of the rules folder. */
+export function clockRules(dir: string): Set<number> {
+  try {
+    return new Set(readRulesDir(dir).rules.filter((r) => CLOCK_PACK_FILE.test(r.file)).map((r) => r.id));
+  } catch (e) {
+    if (e instanceof RulesError) return setup(`the rules folder does not read: ${e.message}`);
+    throw e;
+  }
+}
+
 /** Why Defender fails the gate, or null when it passes (ISC-150). */
 export function defenderVerdict(d: DefenderState): string | null {
   if (!d.rtp) return "Defender real-time protection is off";
@@ -1609,6 +1677,23 @@ export function runSession(o: SessionOptions): SessionOutcome {
     const defender = defenderVerdict(gate.defender);
     if (defender) setup(`${defender}; no test was sent (ISC-150)`);
 
+    // ISC-317: a test whose rule needs event 3 or 22 is sent only while Sysmon's clock for those
+    // events sits within the limit of the system clock. A read-only check-prereqs only reports it.
+    const etw = clockRules(o.rulesDir ?? resolve(ROOT, RULES_DIR));
+    const needs = tests.flatMap((e) => e.rules.filter((r) => etw.has(r)).map((r) => `${r} of ${e.guid}`));
+    let clockProblem: string | null = null;
+    if (needs.length) {
+      const v = clockVerdict(parseClock(call("clock", "clock", clockScript(), CLOCK_MS)));
+      if (v.lagSeconds === null) {
+        clockProblem = `no Sysmon event 22 answered the clock lookup, so the gap cannot be measured; rule ${needs.join(", rule ")} needs it`;
+      } else {
+        const how = v.lagSeconds >= 0 ? "trails" : "leads";
+        o.log(`CLOCK Sysmon's DNS event time ${how} the system clock by ${Math.abs(v.lagSeconds).toFixed(3)} s (the lookup took ${v.lookupMs} ms; limit ${CLOCK_LIMIT_S} s)`);
+        if (v.over) clockProblem = `Sysmon's DNS event time ${how} the system clock by ${Math.abs(v.lagSeconds).toFixed(3)} s, over the ${CLOCK_LIMIT_S} s limit, so rule ${needs.join(", rule ")} cannot validate until the Dell is rebooted`;
+      }
+      if (clockProblem && o.mode === "run") setup(`${clockProblem}; no test was sent (ISC-317)`);
+    }
+
     if (o.mode === "check-prereqs") {
       let unknown = 0;
       let notMet = 0;
@@ -1621,8 +1706,9 @@ export function runSession(o: SessionOptions): SessionOutcome {
         o.log(`PREREQ ${verdict} ${e.technique} #${e.testNumber} ${e.guid}`);
       }
       if (notMet) messages.push(`${plural(notMet, "test")} did not meet its prerequisites`);
+      if (clockProblem) messages.push(`${clockProblem} (ISC-317)`);
       if (unknown) messages.push(`${plural(unknown, "test")} gave no readable prerequisite result`);
-      return { exit: unknown || notMet ? EXIT.failed : EXIT.ok, messages, testsSent: 0 };
+      return { exit: unknown || notMet || clockProblem ? EXIT.failed : EXIT.ok, messages, testsSent: 0 };
     }
 
     const desc = `talonsoclab-b4-${id}`;
@@ -1768,6 +1854,8 @@ interface FakeDell {
   before: Record<Category, [string, string][]>;
   after: Record<Category, [string, string][]>;
   ids: { computer: string; user: string; domain: string; accounts: string[] };
+  // How far the DNS event trails the lookup, in seconds; null when no event 22 answers it.
+  clock: { lagSeconds: number } | null;
 }
 
 const STEP_LINE = /^# talonsoclab-art step=([a-z-]+)$/m;
@@ -1782,6 +1870,11 @@ export function fakeRemote(d: FakeDell, sent: { step: string; payload: string }[
     const utc = "2026-11-22T03:00:00.0000000Z";
     if (step === "gate") return answer({ step, utc, elevated: true, ids: d.ids, defender: d.defender, listing: d.listing, frequency: d.restore.frequency });
     if (step === "restore-point") return answer({ step, ...d.restore, createdUtc: d.restore.count === 1 ? utc : null });
+    if (step === "clock") {
+      const after = "2026-11-22T03:00:00.0080000Z";
+      const event = d.clock === null ? null : new Date(Date.parse(utc) - Math.round(d.clock.lagSeconds * 1000)).toISOString();
+      return answer({ step, before: utc, after, event });
+    }
     if (step === "snapshot") {
       const src = snaps++ === 0 ? d.before : d.after;
       const categories = Object.fromEntries(CATEGORIES.map((c) => [c, src[c].map(([k, v]) => ({ k, d: v }))]));
@@ -1825,6 +1918,7 @@ export function cleanDell(m: Manifest): FakeDell {
     before: base(),
     after: base(),
     ids: { computer: "labhost", user: "labuser", domain: "labhost", accounts: ["labuser", "labsecond"] },
+    clock: { lagSeconds: 0.05 },
   };
 }
 

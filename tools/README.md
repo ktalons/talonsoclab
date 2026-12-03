@@ -1208,6 +1208,15 @@ fail to load under .NET Framework; `scp` sets none.
    (one entry, compared without regard to case), and no process, extension or address
    exclusion; a null or empty entry counts as none, on the Dell and on the Mac, so PowerShell's
    `@($null).Count` of 1 never passes as one exclusion (ISC-150). The ssh token must be elevated.
+
+   **Clock** (ISC-317), only when a selected test has a rule in `local_eid3_pack.xml` or
+   `local_eid22_pack.xml`. Sysmon stamps events 3 and 22 from ETW sessions on the Performance
+   clock, which do not follow the time service, so their times drift from the system clock with
+   uptime; past about a second Sysmon cannot name the process and those rules cannot validate.
+   The Dell looks up its own name, then reads the event 22 Sysmon writes for that lookup's
+   process id within 20 s. The log prints `CLOCK` with the gap. Over 1 s at the worse end of the
+   lookup, or no event, means `run` sends no test (exit 2) and `check-prereqs` exits 1; a reboot
+   resets the gap. Read-only: a name lookup changes nothing.
 4. **Restore point.** `Checkpoint-Computer` with a description unique to the session, then the
    tool confirms exactly one restore point of that description exists and none did before. When
    Windows skips it (a second one inside 24 hours, unless `SystemRestorePointCreationFrequency`
