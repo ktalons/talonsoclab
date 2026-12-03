@@ -1364,11 +1364,13 @@ describe("clock gap (ISC-317)", () => {
     expect(payload).toContain("GetHostAddresses($env:COMPUTERNAME)");
     expect(payload).toContain("$PID");
     expect(payload).toContain("Microsoft-Windows-Sysmon/Operational");
-    // An earlier holder of this process id cannot answer for it: only events written after this
-    // process started count, and the latest by event time wins after the settle.
+    // An earlier holder of this process id cannot answer for it: the lookup waits until 15 s after
+    // this process started, and only an event written after the lookup counts.
     expect(payload).toContain("(Get-Process -Id $PID).StartTime");
-    expect(payload).toContain("-lt $started) { continue }");
-    expect(payload).toContain("Sort-Object))[-1]");
+    expect(payload).toContain("$started.AddSeconds(15)");
+    expect(payload).toContain("-lt $before) { continue }");
+    expect(payload).not.toContain("$settle");
+    expect(payload.indexOf("AddSeconds(15)")).toBeLessThan(payload.indexOf("GetHostAddresses"));
   });
 
   test("the report and the judgment use the same worse end of the lookup window", () => {

@@ -72,7 +72,7 @@ const TIMEOUT_MAX_S = 1800;
 // Slack on top of the module's own timeout: module import, re-hashing the staged tree, the gate.
 const STEP_SLACK_MS = 240_000;
 const GATE_MS = 300_000;
-// The clock step waits up to 20 s on the Dell for Sysmon to write the lookup's event 22.
+// The clock step waits until 15 s after its process starts, then up to 25 s for the lookup's event 22.
 const CLOCK_MS = 120_000;
 // NOTE: Sysmon stamps events 3 and 22 from ETW sessions on the Performance clock, which do not
 // follow the time service, so their times drift from event 1's with uptime (ISA 2026-12-03 12:00).
@@ -866,28 +866,30 @@ Send-Answer ([ordered]@{ step = 'gate'; utc = [DateTime]::UtcNow.ToString('o'); 
 
 // A lookup of the Dell's own name from this process, then the event 22 Sysmon writes for it,
 // matched by this process id and the name. Read-only: a name lookup changes nothing.
-// A process that held this id before looked up before this one started, so only events written
-// after this start count, and after a 3 s settle the latest match by event time is this lookup's.
+// A process that held this id before ended before this one started, and Sysmon writes an event
+// within seconds of it happening, so the lookup waits until 15 s after this start and only an
+// event written after the lookup counts. NOTE: if Sysmon ever held an event longer than that,
+// the earlier lookup's older event time would read as a larger gap and refuse, never pass.
 const PS_CLOCK = String.raw`# talonsoclab-art step=clock
 $started = (Get-Process -Id $PID).StartTime.ToUniversalTime()
+$wait = ($started.AddSeconds(15) - [DateTime]::UtcNow).TotalMilliseconds
+if ($wait -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Ceiling($wait)) }
 $before = [DateTime]::UtcNow
 try { [void][System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) } catch { }
 $after = [DateTime]::UtcNow
 $found = $null
-$settle = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(25)
 while ($null -eq $found -and [DateTime]::UtcNow -lt $deadline) {
   Start-Sleep -Milliseconds 500
-  $hits = @(foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 22; StartTime = $started.ToLocalTime() } -ErrorAction SilentlyContinue)) {
-    if ($e.TimeCreated.ToUniversalTime() -lt $started) { continue }
+  foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 22; StartTime = $before.ToLocalTime() } -ErrorAction SilentlyContinue)) {
+    if ($e.TimeCreated.ToUniversalTime() -lt $before) { continue }
     $d = @{}
     foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$x.Name] = [string]$x.'#text' }
     if ($d['ProcessId'] -eq [string]$PID -and $d['QueryName'] -ieq $env:COMPUTERNAME) {
-      [DateTime]::ParseExact($d['UtcTime'], 'yyyy-MM-dd HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal')
+      $found = [DateTime]::ParseExact($d['UtcTime'], 'yyyy-MM-dd HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal').ToString('o')
+      break
     }
-  })
-  if ($hits.Count -and $null -eq $settle) { $settle = [DateTime]::UtcNow.AddSeconds(3) }
-  if ($null -ne $settle -and [DateTime]::UtcNow -ge $settle) { $found = (@($hits | Sort-Object))[-1].ToString('o') }
+  }
 }
 Send-Answer ([ordered]@{ step = 'clock'; before = $before.ToString('o'); after = $after.ToString('o'); event = $found })
 `;
