@@ -1351,7 +1351,8 @@ describe("clock gap (ISC-317)", () => {
   });
 
   test("a malformed clock answer is a setup failure", () => {
-    for (const bad of [{ step: "clock" }, { step: "clock", before: "now", after: "2026-11-22T03:00:00Z", event: null }, { step: "clock", before: "2026-11-22T03:00:00Z", after: "2026-11-22T03:00:00Z", event: 5 }]) {
+    const ok = { step: "clock", before1: "2026-11-22T03:00:00Z", after1: "2026-11-22T03:00:00Z", before2: "2026-11-22T03:00:02Z", after2: "2026-11-22T03:00:02Z", events: [] };
+    for (const bad of [{ step: "clock" }, { ...ok, before1: "now" }, { ...ok, events: [5] }, { ...ok, events: ["yesterday"] }, { ...ok, before2: "2026-11-22T02:59:00Z" }, { ...ok, events: Array(51).fill("2026-11-22T03:00:00Z") }]) {
       const r = session(gap(0), { guids: [NET.guid] }, (step) => (step === "clock" ? answer(bad) : undefined));
       expect(r.out.exit).toBe(EXIT.setup);
       expect(count(r, "restore-point")).toBe(0);
@@ -1364,23 +1365,50 @@ describe("clock gap (ISC-317)", () => {
     expect(payload).toContain("GetHostAddresses($env:COMPUTERNAME)");
     expect(payload).toContain("$PID");
     expect(payload).toContain("Microsoft-Windows-Sysmon/Operational");
-    // An earlier holder of this process id cannot answer for it: the lookup waits until 15 s after
-    // this process started, and only an event written after the lookup counts.
-    expect(payload).toContain("(Get-Process -Id $PID).StartTime");
-    expect(payload).toContain("$started.AddSeconds(15)");
-    expect(payload).toContain("-lt $before) { continue }");
-    expect(payload).not.toContain("$settle");
-    expect(payload.indexOf("AddSeconds(15)")).toBeLessThan(payload.indexOf("GetHostAddresses"));
+    // Two lookups 2 s apart, and every matching event written after the first is sent back.
+    expect(payload).toContain("Start-Sleep -Seconds 2");
+    expect(payload).toContain("-lt $t0) { continue }");
+    expect(payload).toContain("events = (Get-List $ev)");
   });
 
-  test("the report and the judgment use the same worse end of the lookup window", () => {
-    const c = { before: "2026-11-22T03:00:00.000Z", after: "2026-11-22T03:00:00.020Z", event: "2026-11-22T02:59:59.010Z" };
-    const v = clockVerdict(c);
+  const L = (b: string, a: string) => ({ before: `2026-11-22T03:00:${b}Z`, after: `2026-11-22T03:00:${a}Z` });
+  const lookups: [ReturnType<typeof L>, ReturnType<typeof L>] = [L("10.000", "10.020"), L("12.020", "12.030")];
+  const at = (x: string) => `2026-11-22T03:00:${x}Z`;
+
+  test("the report and the judgment use the same worse end of either lookup window", () => {
+    const v = clockVerdict({ lookups, events: [at("09.010"), at("11.020")] });
     expect(v.over).toBe(true);
     expect(v.gapSeconds).toBeCloseTo(1.01, 6);
     expect(v.trails).toBe(true);
-    const lead = clockVerdict({ ...c, event: "2026-11-22T03:00:01.600Z" });
+    const lead = clockVerdict({ lookups, events: [at("11.600"), at("13.610")] });
     expect(lead.trails).toBe(false);
     expect(lead.gapSeconds).toBeCloseTo(1.6, 6);
+  });
+
+  test("a lone event from an earlier holder of the process id cannot answer for the lookups", () => {
+    // The reviewer's case: an earlier lookup whose time falls inside the window, the real events absent.
+    expect(clockVerdict({ lookups, events: [at("10.010")] }).gapSeconds).toBeNull();
+    // A stale event about 2 s before the first real one also fits: two pairs, so it refuses.
+    const v = clockVerdict({ lookups, events: [at("10.010"), at("08.000"), at("10.020")].concat([at("08.000")]) });
+    expect(v.gapSeconds).toBeNull();
+    const real = clockVerdict({ lookups, events: [at("10.015"), at("07.000"), at("12.025")] });
+    expect(real.over).toBe(false);
+    expect(real.gapSeconds).toBeCloseTo(0.015, 6);
+  });
+
+  test("two pairs that both fit refuse, since whose events they are is unknown", () => {
+    const v = clockVerdict({ lookups, events: [at("10.010"), at("12.025"), at("10.500"), at("12.515")] });
+    expect(v.gapSeconds).toBeNull();
+    expect(v.why).toContain("2 pairs");
+  });
+
+  test("a duplicated event time counts once", () => {
+    const v = clockVerdict({ lookups, events: [at("09.000"), at("09.000"), at("11.025"), at("11.025")] });
+    expect(v.gapSeconds).toBeCloseTo(1.02, 6);
+  });
+
+  test("a session with a stale event beside the real pair still measures the real gap", () => {
+    const r = session({ ...cleanDell(FIX.m), clock: { lagSeconds: 0.05, stale: ["2026-11-22T02:59:30.000Z"] } }, { guids: [NET.guid] });
+    expect(r.out.exit).toBe(EXIT.ok);
   });
 });

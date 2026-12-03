@@ -72,7 +72,7 @@ const TIMEOUT_MAX_S = 1800;
 // Slack on top of the module's own timeout: module import, re-hashing the staged tree, the gate.
 const STEP_SLACK_MS = 240_000;
 const GATE_MS = 300_000;
-// The clock step waits until 15 s after its process starts, then up to 25 s for the lookup's event 22.
+// The clock step makes two lookups 2 s apart, then waits up to 25 s for their events 22.
 const CLOCK_MS = 120_000;
 // NOTE: Sysmon stamps events 3 and 22 from ETW sessions on the Performance clock, which do not
 // follow the time service, so their times drift from event 1's with uptime (ISA 2026-12-03 12:00).
@@ -864,34 +864,35 @@ $ids = [ordered]@{ computer = [string]$env:COMPUTERNAME; user = [string]$env:USE
 Send-Answer ([ordered]@{ step = 'gate'; utc = [DateTime]::UtcNow.ToString('o'); elevated = [bool](Test-Elevated); ids = $ids; defender = (Get-DefenderState); listing = $l; frequency = (Get-RestoreFrequency) })
 `;
 
-// A lookup of the Dell's own name from this process, then the event 22 Sysmon writes for it,
-// matched by this process id and the name. Read-only: a name lookup changes nothing.
-// A process that held this id before ended before this one started, and Sysmon writes an event
-// within seconds of it happening, so the lookup waits until 15 s after this start and only an
-// event written after the lookup counts. NOTE: if Sysmon ever held an event longer than that,
-// the earlier lookup's older event time would read as a larger gap and refuse, never pass.
+// Two lookups of the Dell's own name from this process, 2 s apart, then every event 22 Sysmon
+// writes for this process id and that name after the first lookup. The harness keeps the one pair
+// of events spaced like the two lookups, so a lone event from an earlier holder of this process
+// id cannot answer for them. Read-only: a name lookup changes nothing.
 const PS_CLOCK = String.raw`# talonsoclab-art step=clock
-$started = (Get-Process -Id $PID).StartTime.ToUniversalTime()
-$wait = ($started.AddSeconds(15) - [DateTime]::UtcNow).TotalMilliseconds
-if ($wait -gt 0) { Start-Sleep -Milliseconds ([int][Math]::Ceiling($wait)) }
-$before = [DateTime]::UtcNow
-try { [void][System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) } catch { }
-$after = [DateTime]::UtcNow
-$found = $null
+$l = @()
+foreach ($i in 0, 1) {
+  if ($i -eq 1) { Start-Sleep -Seconds 2 }
+  $b = [DateTime]::UtcNow
+  try { [void][System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) } catch { }
+  $l += , @($b, [DateTime]::UtcNow)
+}
+$t0 = $l[0][0]
+$seen = @{}
+$enough = $null
 $deadline = [DateTime]::UtcNow.AddSeconds(25)
-while ($null -eq $found -and [DateTime]::UtcNow -lt $deadline) {
+while ([DateTime]::UtcNow -lt $deadline) {
   Start-Sleep -Milliseconds 500
-  foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 22; StartTime = $before.ToLocalTime() } -ErrorAction SilentlyContinue)) {
-    if ($e.TimeCreated.ToUniversalTime() -lt $before) { continue }
+  foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 22; StartTime = $t0.ToLocalTime() } -ErrorAction SilentlyContinue)) {
+    if ($e.TimeCreated.ToUniversalTime() -lt $t0) { continue }
     $d = @{}
     foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$x.Name] = [string]$x.'#text' }
-    if ($d['ProcessId'] -eq [string]$PID -and $d['QueryName'] -ieq $env:COMPUTERNAME) {
-      $found = [DateTime]::ParseExact($d['UtcTime'], 'yyyy-MM-dd HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal').ToString('o')
-      break
-    }
+    if ($d['ProcessId'] -eq [string]$PID -and $d['QueryName'] -ieq $env:COMPUTERNAME) { $seen[$d['UtcTime']] = $true }
   }
+  if ($seen.Count -ge 2 -and $null -eq $enough) { $enough = [DateTime]::UtcNow.AddSeconds(2) }
+  if ($null -ne $enough -and [DateTime]::UtcNow -ge $enough) { break }
 }
-Send-Answer ([ordered]@{ step = 'clock'; before = $before.ToString('o'); after = $after.ToString('o'); event = $found })
+$ev = @(foreach ($k in $seen.Keys) { [DateTime]::ParseExact($k, 'yyyy-MM-dd HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal').ToString('o') })
+Send-Answer ([ordered]@{ step = 'clock'; before1 = $l[0][0].ToString('o'); after1 = $l[0][1].ToString('o'); before2 = $l[1][0].ToString('o'); after2 = $l[1][1].ToString('o'); events = (Get-List $ev) })
 `;
 
 const PS_RESTORE = String.raw`# talonsoclab-art step=restore-point
@@ -1376,31 +1377,56 @@ export function parseGate(o: Record<string, unknown>): GateAnswer {
   };
 }
 
-export interface ClockAnswer {
+export interface ClockLookup {
   before: string;
   after: string;
-  event: string | null;
 }
+
+export interface ClockAnswer {
+  lookups: [ClockLookup, ClockLookup];
+  events: string[];
+}
+
+// Slack on the pair's spacing: Sysmon keeps milliseconds, the lookups are read in ticks.
+const CLOCK_PAIR_SLACK_MS = 20;
+const CLOCK_EVENTS_MAX = 50;
 
 export function parseClock(o: Record<string, unknown>): ClockAnswer {
   const step = "clock";
-  const before = utcOf(o, "before", step);
-  const after = utcOf(o, "after", step);
-  if (Date.parse(after) < Date.parse(before)) shape(step, "after");
-  if (o.event !== null && typeof o.event !== "string") shape(step, "event");
-  return { before, after, event: o.event === null ? null : utcOf(o, "event", step) };
+  const lookup = (n: 1 | 2): ClockLookup => {
+    const before = utcOf(o, `before${n}`, step);
+    const after = utcOf(o, `after${n}`, step);
+    if (Date.parse(after) < Date.parse(before)) shape(step, `after${n}`);
+    return { before, after };
+  };
+  const lookups: [ClockLookup, ClockLookup] = [lookup(1), lookup(2)];
+  if (Date.parse(lookups[1].before) < Date.parse(lookups[0].after)) shape(step, "before2");
+  const events = listOf(o.events, step, "events");
+  if (events.length > CLOCK_EVENTS_MAX) shape(step, "events");
+  for (const e of events) if (!ISO_UTC.test(e)) shape(step, "events");
+  return { lookups, events };
 }
 
-/** The lookup's event time against the system clock, judged and reported at the worse end of the
- * lookup's window; trails when the event time sits behind the system clock. Null gap: no event answered. */
-export function clockVerdict(c: ClockAnswer): { gapSeconds: number | null; trails: boolean; lookupMs: number; over: boolean } {
-  const lookupMs = Date.parse(c.after) - Date.parse(c.before);
-  if (c.event === null) return { gapSeconds: null, trails: true, lookupMs, over: true };
-  const ev = Date.parse(c.event);
-  const atStart = (Date.parse(c.before) - ev) / 1000;
-  const atEnd = (Date.parse(c.after) - ev) / 1000;
-  const gapSeconds = Math.max(Math.abs(atStart), Math.abs(atEnd));
-  return { gapSeconds, trails: atStart + atEnd >= 0, lookupMs, over: gapSeconds > CLOCK_LIMIT_S };
+/** The gap between Sysmon's DNS event time and the system clock, from the one pair of events spaced
+ * like the two lookups, judged and reported at the worse end of either lookup's window; trails when
+ * the event time sits behind the system clock. Null gap: no pair, or more than one, so nothing is
+ * known about whose events they are. */
+export function clockVerdict(c: ClockAnswer): { gapSeconds: number | null; trails: boolean; lookupMs: number; over: boolean; why: string } {
+  const [a, b] = c.lookups.map((l) => ({ s: Date.parse(l.before), e: Date.parse(l.after) }));
+  const lookupMs = Math.max(a.e - a.s, b.e - b.s);
+  const ev = [...new Set(c.events.map((e) => Date.parse(e)))].sort((x, y) => x - y);
+  const lo = b.s - a.e - CLOCK_PAIR_SLACK_MS;
+  const hi = b.e - a.s + CLOCK_PAIR_SLACK_MS;
+  const pairs: [number, number][] = [];
+  for (let i = 0; i < ev.length; i++) for (let j = i + 1; j < ev.length; j++) if (ev[j] - ev[i] >= lo && ev[j] - ev[i] <= hi) pairs.push([ev[i], ev[j]]);
+  if (pairs.length !== 1) {
+    const why = pairs.length ? `${pairs.length} pairs of Sysmon events 22 fit the two lookups` : `no pair of Sysmon events 22 fits the two lookups (${ev.length} found)`;
+    return { gapSeconds: null, trails: true, lookupMs, over: true, why };
+  }
+  const [e1, e2] = pairs[0];
+  const ends = [a.s - e1, a.e - e1, b.s - e2, b.e - e2].map((x) => x / 1000);
+  const gapSeconds = Math.max(...ends.map(Math.abs));
+  return { gapSeconds, trails: ends.reduce((x, y) => x + y, 0) >= 0, lookupMs, over: gapSeconds > CLOCK_LIMIT_S, why: "" };
 }
 
 /** Rule ids that live in the EID 3 or EID 22 pack file of the rules folder. */
@@ -1694,7 +1720,7 @@ export function runSession(o: SessionOptions): SessionOutcome {
     if (needs.length) {
       const v = clockVerdict(parseClock(call("clock", "clock", clockScript(), CLOCK_MS)));
       if (v.gapSeconds === null) {
-        clockProblem = `no Sysmon event 22 answered the clock lookup, so the gap cannot be measured; rule ${needs.join(", rule ")} needs it`;
+        clockProblem = `${v.why}, so the gap cannot be measured; rule ${needs.join(", rule ")} needs it`;
       } else {
         const gap = `Sysmon's DNS event time ${v.trails ? "trails" : "leads"} the system clock by up to ${v.gapSeconds.toFixed(3)} s`;
         o.log(`CLOCK ${gap} (the lookup took ${v.lookupMs} ms; limit ${CLOCK_LIMIT_S} s)`);
@@ -1863,8 +1889,9 @@ interface FakeDell {
   before: Record<Category, [string, string][]>;
   after: Record<Category, [string, string][]>;
   ids: { computer: string; user: string; domain: string; accounts: string[] };
-  // How far the DNS event trails the lookup, in seconds; null when no event 22 answers it.
-  clock: { lagSeconds: number } | null;
+  // How far the DNS events trail the lookups, in seconds; null when no event 22 answers them.
+  // Stale event times stand for an earlier holder of the process id.
+  clock: { lagSeconds: number; stale?: string[] } | null;
 }
 
 const STEP_LINE = /^# talonsoclab-art step=([a-z-]+)$/m;
@@ -1880,9 +1907,10 @@ export function fakeRemote(d: FakeDell, sent: { step: string; payload: string }[
     if (step === "gate") return answer({ step, utc, elevated: true, ids: d.ids, defender: d.defender, listing: d.listing, frequency: d.restore.frequency });
     if (step === "restore-point") return answer({ step, ...d.restore, createdUtc: d.restore.count === 1 ? utc : null });
     if (step === "clock") {
-      const after = "2026-11-22T03:00:00.0080000Z";
-      const event = d.clock === null ? null : new Date(Date.parse(utc) - Math.round(d.clock.lagSeconds * 1000)).toISOString();
-      return answer({ step, before: utc, after, event });
+      const at = (ms: number) => new Date(Date.parse(utc) + ms).toISOString();
+      const lag = d.clock === null ? 0 : Math.round(d.clock.lagSeconds * 1000);
+      const events = d.clock === null ? [] : [at(-lag), at(2008 - lag), ...(d.clock.stale ?? [])];
+      return answer({ step, before1: at(0), after1: at(8), before2: at(2008), after2: at(2016), events });
     }
     if (step === "snapshot") {
       const src = snaps++ === 0 ? d.before : d.after;
