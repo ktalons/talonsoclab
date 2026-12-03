@@ -1303,13 +1303,14 @@ describe("clock gap (ISC-317)", () => {
   const NET = AL.tests.find((t) => t.guid.startsWith("fe53e878")) as AllowEntry;
   const WSCRIPT = AL.tests.find((t) => t.guid.startsWith("97116a3f")) as AllowEntry;
   const gap = (lagSeconds: number | null) => ({ ...cleanDell(FIX.m), clock: lagSeconds === null ? null : { lagSeconds } });
+  const ok = { name: "tslclock-0123456789ab", before: "2026-11-22T03:00:10.000Z", after: "2026-11-22T03:00:11.300Z", event: null as string | null };
 
   test("an EID 22 pack test under the limit gets one clock step between the gate and the restore point", () => {
     const logged: string[] = [];
     const r = session(gap(0.05), { guids: [NET.guid], log: (l) => logged.push(l) });
     expect(r.out.exit).toBe(EXIT.ok);
     expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock", "restore-point", "snapshot", "run", "cleanup", "snapshot", "gate"]);
-    expect(logged.some((l) => /^CLOCK Sysmon's DNS event time trails the system clock by up to 0\.058 s \(the lookup took 8 ms/.test(l))).toBe(true);
+    expect(logged).toContain("CLOCK Sysmon's DNS event time trails the system clock by 0.050 s (the lookup took 1300 ms; limit 1 s)");
   });
 
   test("a gap over 1 second refuses before any test, naming the rule and the gap", () => {
@@ -1317,17 +1318,18 @@ describe("clock gap (ISC-317)", () => {
     expect(r.out.exit).toBe(EXIT.setup);
     expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock"]);
     expect(r.written.length).toBe(0);
-    expect(r.out.messages.join()).toContain("100343");
-    expect(r.out.messages.join()).toContain("up to 1.988 s, over the 1 s limit");
+    expect(r.out.messages.join()).toContain("trails the system clock by 1.980 s, over the 1 s limit, so rule 100343 of");
   });
 
-  test("just under 1 second, the lookup included, still proceeds", () => {
-    expect(session(gap(0.99), { guids: [NET.guid] }).out.exit).toBe(EXIT.ok);
-    expect(session(gap(1), { guids: [NET.guid] }).out.exit).toBe(EXIT.setup);
+  test("1 second proceeds and just over it refuses", () => {
+    expect(session(gap(1), { guids: [NET.guid] }).out.exit).toBe(EXIT.ok);
+    expect(session(gap(1.001), { guids: [NET.guid] }).out.exit).toBe(EXIT.setup);
   });
 
-  test("a lead over 1 second refuses as well", () => {
-    expect(session(gap(-1.5), { guids: [NET.guid] }).out.exit).toBe(EXIT.setup);
+  test("a lead over 1 second refuses as well, and says lead", () => {
+    const r = session(gap(-1.5), { guids: [NET.guid] });
+    expect(r.out.exit).toBe(EXIT.setup);
+    expect(r.out.messages.join()).toContain("leads the system clock by 1.500 s");
   });
 
   test("no DNS event for the lookup refuses, since the gap cannot be measured", () => {
@@ -1347,68 +1349,35 @@ describe("clock gap (ISC-317)", () => {
     const r = session(gap(1.98), { mode: "check-prereqs", guids: [NET.guid] });
     expect(r.out.exit).toBe(EXIT.failed);
     expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock", "prereqs"]);
-    expect(r.out.messages.join()).toContain("up to 1.988 s");
+    expect(r.out.messages.join()).toContain("1.980 s");
   });
 
   test("a malformed clock answer is a setup failure", () => {
-    const ok = { step: "clock", before1: "2026-11-22T03:00:00Z", after1: "2026-11-22T03:00:00Z", before2: "2026-11-22T03:00:02Z", after2: "2026-11-22T03:00:02Z", events: [] };
-    for (const bad of [{ step: "clock" }, { ...ok, before1: "now" }, { ...ok, events: [5] }, { ...ok, events: ["yesterday"] }, { ...ok, before2: "2026-11-22T02:59:00Z" }, { ...ok, events: Array(51).fill("2026-11-22T03:00:00Z") }]) {
-      const r = session(gap(0), { guids: [NET.guid] }, (step) => (step === "clock" ? answer(bad) : undefined));
+    for (const bad of [{ step: "clock" }, { ...ok, name: "DELL-01" }, { ...ok, before: "now" }, { ...ok, event: 5 }, { ...ok, after: "2026-11-22T03:00:09.000Z" }]) {
+      const r = session(gap(0), { guids: [NET.guid] }, (step) => (step === "clock" ? answer({ step: "clock", ...bad }) : undefined));
       expect(r.out.exit).toBe(EXIT.setup);
       expect(count(r, "restore-point")).toBe(0);
     }
   });
 
-  test("the clock step's script looks up the Dell's own name and matches its own process id", () => {
+  test("the gap is the lookup's end minus the event time, the moment event 22 is stamped", () => {
+    const v = clockVerdict({ ...ok, event: "2026-11-22T03:00:10.290Z" });
+    expect(v.gapSeconds).toBeCloseTo(1.01, 6);
+    expect(v.over).toBe(true);
+    expect(v.lookupMs).toBe(1300);
+    const lead = clockVerdict({ ...ok, event: "2026-11-22T03:00:12.900Z" });
+    expect(lead.gapSeconds).toBeCloseTo(-1.6, 6);
+    expect(lead.over).toBe(true);
+    expect(clockVerdict({ ...ok, event: "2026-11-22T03:00:11.000Z" }).over).toBe(false);
+  });
+
+  test("the clock step's script looks up a name made for this probe and matches only that name", () => {
     const r = session(gap(0), { guids: [NET.guid] });
     const payload = r.sent.find((s) => s.step === "clock")?.payload ?? "";
-    expect(payload).toContain("GetHostAddresses($env:COMPUTERNAME)");
-    expect(payload).toContain("$PID");
+    expect(payload).toContain("$q = 'tslclock-' + [Guid]::NewGuid()");
+    expect(payload).toContain("GetHostAddresses($q)");
+    expect(payload).toContain("if ($d['QueryName'] -ieq $q)");
     expect(payload).toContain("Microsoft-Windows-Sysmon/Operational");
-    // Two lookups 2 s apart, and every matching event written after the first is sent back.
-    expect(payload).toContain("Start-Sleep -Seconds 2");
-    expect(payload).toContain("-lt $t0) { continue }");
-    expect(payload).toContain("events = (Get-List $ev)");
-  });
-
-  const L = (b: string, a: string) => ({ before: `2026-11-22T03:00:${b}Z`, after: `2026-11-22T03:00:${a}Z` });
-  const lookups: [ReturnType<typeof L>, ReturnType<typeof L>] = [L("10.000", "10.020"), L("12.020", "12.030")];
-  const at = (x: string) => `2026-11-22T03:00:${x}Z`;
-
-  test("the report and the judgment use the same worse end of either lookup window", () => {
-    const v = clockVerdict({ lookups, events: [at("09.010"), at("11.020")] });
-    expect(v.over).toBe(true);
-    expect(v.gapSeconds).toBeCloseTo(1.01, 6);
-    expect(v.trails).toBe(true);
-    const lead = clockVerdict({ lookups, events: [at("11.600"), at("13.610")] });
-    expect(lead.trails).toBe(false);
-    expect(lead.gapSeconds).toBeCloseTo(1.6, 6);
-  });
-
-  test("a lone event from an earlier holder of the process id cannot answer for the lookups", () => {
-    // The reviewer's case: an earlier lookup whose time falls inside the window, the real events absent.
-    expect(clockVerdict({ lookups, events: [at("10.010")] }).gapSeconds).toBeNull();
-    // A stale event about 2 s before the first real one also fits: two pairs, so it refuses.
-    const v = clockVerdict({ lookups, events: [at("10.010"), at("08.000"), at("10.020")].concat([at("08.000")]) });
-    expect(v.gapSeconds).toBeNull();
-    const real = clockVerdict({ lookups, events: [at("10.015"), at("07.000"), at("12.025")] });
-    expect(real.over).toBe(false);
-    expect(real.gapSeconds).toBeCloseTo(0.015, 6);
-  });
-
-  test("two pairs that both fit refuse, since whose events they are is unknown", () => {
-    const v = clockVerdict({ lookups, events: [at("10.010"), at("12.025"), at("10.500"), at("12.515")] });
-    expect(v.gapSeconds).toBeNull();
-    expect(v.why).toContain("2 pairs");
-  });
-
-  test("a duplicated event time counts once", () => {
-    const v = clockVerdict({ lookups, events: [at("09.000"), at("09.000"), at("11.025"), at("11.025")] });
-    expect(v.gapSeconds).toBeCloseTo(1.02, 6);
-  });
-
-  test("a session with a stale event beside the real pair still measures the real gap", () => {
-    const r = session({ ...cleanDell(FIX.m), clock: { lagSeconds: 0.05, stale: ["2026-11-22T02:59:30.000Z"] } }, { guids: [NET.guid] });
-    expect(r.out.exit).toBe(EXIT.ok);
+    expect(payload).not.toContain("$PID");
   });
 });

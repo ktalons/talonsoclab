@@ -1213,12 +1213,12 @@ fail to load under .NET Framework; `scp` sets none.
    `local_eid22_pack.xml`. Sysmon stamps events 3 and 22 from ETW sessions on the Performance
    clock, which do not follow the time service, so their times drift from the system clock with
    uptime; past about a second Sysmon cannot name the process and those rules cannot validate.
-   The Dell looks up its own name twice, 2 s apart, and sends back every event 22 Sysmon wrote
-   for that process id and name after the first lookup. The harness keeps the one pair of events
-   spaced like the two lookups, so a lone event from an earlier holder of the process id cannot
-   answer; no pair, or more than one, counts as no measurement. The log prints `CLOCK` with the
-   gap. Over 1 s at the worse end of either lookup, or no measurement, means `run` sends no test
-   (exit 2) and `check-prereqs` exits 1; a reboot resets the gap. Read-only: a name lookup changes nothing.
+   The Dell looks up a name made for this probe (`tslclock-` and 12 hex digits; no server knows it,
+   so the lookup takes about 1.3 s) and reads the event 22 Sysmon writes for exactly that name
+   within 25 s, so no other lookup can answer for it. Event 22 is stamped when the query
+   completes, so the gap is the lookup's end minus the event time. The log prints `CLOCK` with the
+   gap. Over 1 s either way, or no event, means `run` sends no test (exit 2) and `check-prereqs`
+   exits 1; a reboot resets the gap. Read-only: a name lookup changes nothing.
 4. **Restore point.** `Checkpoint-Computer` with a description unique to the session, then the
    tool confirms exactly one restore point of that description exists and none did before. When
    Windows skips it (a second one inside 24 hours, unless `SystemRestorePointCreationFrequency`
