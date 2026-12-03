@@ -866,22 +866,28 @@ Send-Answer ([ordered]@{ step = 'gate'; utc = [DateTime]::UtcNow.ToString('o'); 
 
 // A lookup of the Dell's own name from this process, then the event 22 Sysmon writes for it,
 // matched by this process id and the name. Read-only: a name lookup changes nothing.
+// A process that held this id before looked up before this one started, so only events written
+// after this start count, and after a 3 s settle the latest match by event time is this lookup's.
 const PS_CLOCK = String.raw`# talonsoclab-art step=clock
+$started = (Get-Process -Id $PID).StartTime.ToUniversalTime()
 $before = [DateTime]::UtcNow
 try { [void][System.Net.Dns]::GetHostAddresses($env:COMPUTERNAME) } catch { }
 $after = [DateTime]::UtcNow
 $found = $null
-$deadline = [DateTime]::UtcNow.AddSeconds(20)
+$settle = $null
+$deadline = [DateTime]::UtcNow.AddSeconds(25)
 while ($null -eq $found -and [DateTime]::UtcNow -lt $deadline) {
   Start-Sleep -Milliseconds 500
-  foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 22; StartTime = $before.ToLocalTime().AddMinutes(-5) } -ErrorAction SilentlyContinue)) {
+  $hits = @(foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'Microsoft-Windows-Sysmon/Operational'; Id = 22; StartTime = $started.ToLocalTime() } -ErrorAction SilentlyContinue)) {
+    if ($e.TimeCreated.ToUniversalTime() -lt $started) { continue }
     $d = @{}
     foreach ($x in ([xml]$e.ToXml()).Event.EventData.Data) { $d[[string]$x.Name] = [string]$x.'#text' }
     if ($d['ProcessId'] -eq [string]$PID -and $d['QueryName'] -ieq $env:COMPUTERNAME) {
-      $found = [DateTime]::ParseExact($d['UtcTime'], 'yyyy-MM-dd HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal').ToString('o')
-      break
+      [DateTime]::ParseExact($d['UtcTime'], 'yyyy-MM-dd HH:mm:ss.fff', [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]'AssumeUniversal,AdjustToUniversal')
     }
-  }
+  })
+  if ($hits.Count -and $null -eq $settle) { $settle = [DateTime]::UtcNow.AddSeconds(3) }
+  if ($null -ne $settle -and [DateTime]::UtcNow -ge $settle) { $found = (@($hits | Sort-Object))[-1].ToString('o') }
 }
 Send-Answer ([ordered]@{ step = 'clock'; before = $before.ToString('o'); after = $after.ToString('o'); event = $found })
 `;
@@ -1383,15 +1389,16 @@ export function parseClock(o: Record<string, unknown>): ClockAnswer {
   return { before, after, event: o.event === null ? null : utcOf(o, "event", step) };
 }
 
-/** The lookup's event time against the system clock: the lag from the read before it, the lookup's
- * length, and whether the worse end of that window is past the limit. Null lag: no event answered. */
-export function clockVerdict(c: ClockAnswer): { lagSeconds: number | null; lookupMs: number; over: boolean } {
+/** The lookup's event time against the system clock, judged and reported at the worse end of the
+ * lookup's window; trails when the event time sits behind the system clock. Null gap: no event answered. */
+export function clockVerdict(c: ClockAnswer): { gapSeconds: number | null; trails: boolean; lookupMs: number; over: boolean } {
   const lookupMs = Date.parse(c.after) - Date.parse(c.before);
-  if (c.event === null) return { lagSeconds: null, lookupMs, over: true };
+  if (c.event === null) return { gapSeconds: null, trails: true, lookupMs, over: true };
   const ev = Date.parse(c.event);
-  const lagSeconds = (Date.parse(c.before) - ev) / 1000;
-  const worst = Math.max(Math.abs(lagSeconds), Math.abs((Date.parse(c.after) - ev) / 1000));
-  return { lagSeconds, lookupMs, over: worst > CLOCK_LIMIT_S };
+  const atStart = (Date.parse(c.before) - ev) / 1000;
+  const atEnd = (Date.parse(c.after) - ev) / 1000;
+  const gapSeconds = Math.max(Math.abs(atStart), Math.abs(atEnd));
+  return { gapSeconds, trails: atStart + atEnd >= 0, lookupMs, over: gapSeconds > CLOCK_LIMIT_S };
 }
 
 /** Rule ids that live in the EID 3 or EID 22 pack file of the rules folder. */
@@ -1684,12 +1691,12 @@ export function runSession(o: SessionOptions): SessionOutcome {
     let clockProblem: string | null = null;
     if (needs.length) {
       const v = clockVerdict(parseClock(call("clock", "clock", clockScript(), CLOCK_MS)));
-      if (v.lagSeconds === null) {
+      if (v.gapSeconds === null) {
         clockProblem = `no Sysmon event 22 answered the clock lookup, so the gap cannot be measured; rule ${needs.join(", rule ")} needs it`;
       } else {
-        const how = v.lagSeconds >= 0 ? "trails" : "leads";
-        o.log(`CLOCK Sysmon's DNS event time ${how} the system clock by ${Math.abs(v.lagSeconds).toFixed(3)} s (the lookup took ${v.lookupMs} ms; limit ${CLOCK_LIMIT_S} s)`);
-        if (v.over) clockProblem = `Sysmon's DNS event time ${how} the system clock by ${Math.abs(v.lagSeconds).toFixed(3)} s, over the ${CLOCK_LIMIT_S} s limit, so rule ${needs.join(", rule ")} cannot validate until the Dell is rebooted`;
+        const gap = `Sysmon's DNS event time ${v.trails ? "trails" : "leads"} the system clock by up to ${v.gapSeconds.toFixed(3)} s`;
+        o.log(`CLOCK ${gap} (the lookup took ${v.lookupMs} ms; limit ${CLOCK_LIMIT_S} s)`);
+        if (v.over) clockProblem = `${gap}, over the ${CLOCK_LIMIT_S} s limit, so rule ${needs.join(", rule ")} cannot validate until the Dell is rebooted`;
       }
       if (clockProblem && o.mode === "run") setup(`${clockProblem}; no test was sent (ISC-317)`);
     }

@@ -24,6 +24,7 @@ import {
   CMDLINE_MAX,
   checkAllowlist,
   cleanDell,
+  clockVerdict,
   compareListing,
   decodeAnswer,
   defenderVerdict,
@@ -1308,7 +1309,7 @@ describe("clock gap (ISC-317)", () => {
     const r = session(gap(0.05), { guids: [NET.guid], log: (l) => logged.push(l) });
     expect(r.out.exit).toBe(EXIT.ok);
     expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock", "restore-point", "snapshot", "run", "cleanup", "snapshot", "gate"]);
-    expect(logged.some((l) => /^CLOCK Sysmon's DNS event time trails the system clock by 0\.050 s/.test(l))).toBe(true);
+    expect(logged.some((l) => /^CLOCK Sysmon's DNS event time trails the system clock by up to 0\.058 s \(the lookup took 8 ms/.test(l))).toBe(true);
   });
 
   test("a gap over 1 second refuses before any test, naming the rule and the gap", () => {
@@ -1317,7 +1318,7 @@ describe("clock gap (ISC-317)", () => {
     expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock"]);
     expect(r.written.length).toBe(0);
     expect(r.out.messages.join()).toContain("100343");
-    expect(r.out.messages.join()).toContain("1.980 s");
+    expect(r.out.messages.join()).toContain("up to 1.988 s, over the 1 s limit");
   });
 
   test("just under 1 second, the lookup included, still proceeds", () => {
@@ -1346,7 +1347,7 @@ describe("clock gap (ISC-317)", () => {
     const r = session(gap(1.98), { mode: "check-prereqs", guids: [NET.guid] });
     expect(r.out.exit).toBe(EXIT.failed);
     expect(r.sent.map((s) => s.step)).toEqual(["gate", "clock", "prereqs"]);
-    expect(r.out.messages.join()).toContain("1.980 s");
+    expect(r.out.messages.join()).toContain("up to 1.988 s");
   });
 
   test("a malformed clock answer is a setup failure", () => {
@@ -1363,5 +1364,21 @@ describe("clock gap (ISC-317)", () => {
     expect(payload).toContain("GetHostAddresses($env:COMPUTERNAME)");
     expect(payload).toContain("$PID");
     expect(payload).toContain("Microsoft-Windows-Sysmon/Operational");
+    // An earlier holder of this process id cannot answer for it: only events written after this
+    // process started count, and the latest by event time wins after the settle.
+    expect(payload).toContain("(Get-Process -Id $PID).StartTime");
+    expect(payload).toContain("-lt $started) { continue }");
+    expect(payload).toContain("Sort-Object))[-1]");
+  });
+
+  test("the report and the judgment use the same worse end of the lookup window", () => {
+    const c = { before: "2026-11-22T03:00:00.000Z", after: "2026-11-22T03:00:00.020Z", event: "2026-11-22T02:59:59.010Z" };
+    const v = clockVerdict(c);
+    expect(v.over).toBe(true);
+    expect(v.gapSeconds).toBeCloseTo(1.01, 6);
+    expect(v.trails).toBe(true);
+    const lead = clockVerdict({ ...c, event: "2026-11-22T03:00:01.600Z" });
+    expect(lead.trails).toBe(false);
+    expect(lead.gapSeconds).toBeCloseTo(1.6, 6);
   });
 });
