@@ -137,8 +137,20 @@ Any additional method listed in those parentheses is a remaining password path.
 - [x] Default shell = PowerShell (PS7)
 - [x] Password authentication disabled *(completed after A.1)*
 
-## Parked decision — Phase C
+## Phase C ruling: SSH stays, as the management plane
 
-When the Dell becomes the victim network, SSH is either **disabled** or **kept as intentional
-attack surface**. Decide deliberately and write it down. The failure mode is letting an
-admin-authorized key on a deliberately-vulnerable host persist by accident.
+*Ruled 2026-11-30. This section used to park the decision.*
+
+In Phase C this endpoint becomes a Hyper-V host. The range's victims and its attacker run on
+it as VMs behind an internal switch, and the host itself is not a target. Its SSH stays on,
+key-only, as the management plane: range builds and the test harness run over it.
+
+What makes that safe is the fence, not the key. Nothing on the range's network may reach the
+host, on SSH or on any other port. That is tested, not assumed: a full TCP scan of the host's
+gateway address, run from the attacker VM and from the domain controller, must find no open
+port (Phase C criterion ISC-302). Until that scan has passed on the built range, this ruling
+is a plan and not a fact.
+
+Section 3 was written when the endpoint itself was going to be the victim. The dedicated key
+is still the right call. The failure mode to avoid has not changed: an admin-authorized key
+on a host that a deliberately weak machine can reach.

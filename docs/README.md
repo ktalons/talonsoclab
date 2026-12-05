@@ -18,6 +18,8 @@ Every page in TalonSocLab, by phase, and what it covers.
 | [08 Log retention](../phase-a-foundation/runbooks/08-wazuh-log-retention.md) | 14 days of dated manager logs on disk |
 | [09 Tier 2 backups](../phase-a-foundation/runbooks/09-tier2-backups.md) | Encrypted volume snapshots on an external drive |
 | [10 Wazuh in-place upgrade](../phase-a-foundation/runbooks/10-wazuh-inplace-upgrade.md) | 4.14.6 to 4.14.9 with volumes kept |
+| [11 Time sync on the Windows endpoint](../phase-a-foundation/runbooks/11-time-sync-windows.md) | No daily clock step, and the Sysmon clock limit it does not fix |
+| [12 Hyper-V host](../phase-a-foundation/runbooks/12-hyperv-host.md) | The endpoint as a hypervisor that is still monitored |
 
 ## Phase B: detection engineering
 

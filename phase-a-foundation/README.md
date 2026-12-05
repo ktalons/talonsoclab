@@ -21,6 +21,8 @@ Docker. **Stack:** [`deploy/soc-recon/`](../deploy/soc-recon/).
 | [08](runbooks/08-wazuh-log-retention.md) | Wazuh manager log retention (14-day host timer) | ✅ |
 | [09](runbooks/09-tier2-backups.md) | Tier 2 backups: age-encrypted volume snapshots, verified and watched | ✅ |
 | [10](runbooks/10-wazuh-inplace-upgrade.md) | Wazuh in-place upgrade 4.14.6 → 4.14.9, volumes kept | ✅ |
+| [11](runbooks/11-time-sync-windows.md) | Time sync on the Windows endpoint: slewed every 17 minutes, no daily step | ✅ |
+| [12](runbooks/12-hyperv-host.md) | Hyper-V on the Windows endpoint, with every earlier check read again | ✅ |
 
 ## Acceptance
 
