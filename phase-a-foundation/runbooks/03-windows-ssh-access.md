@@ -50,14 +50,13 @@ regardless, and it matters again for agent↔manager traffic in A.1.
 A **dedicated** lab keypair, not the everyday key:
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_talonlab -N "" -C "talonsoclab-mac-to-dell"
+ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519_talonlab -C "talonsoclab-mac-to-dell"
 ```
 
-The Dell becomes the Phase C victim network. Authorising the key that also reaches GitHub into
-an Administrators account on a box you intend to deliberately compromise is the wrong habit.
-No passphrase is a deliberate tradeoff, not an oversight: it allows scripted verification
-without prompts, the key's entire reach is one lab host behind a firewall, and it's revocable
-in one line.
+Authorising the key that also reaches GitHub into an Administrators account on a lab host is
+the wrong habit. A dedicated key reaches one host and is revocable in one line. Whether it
+carries a passphrase is a tradeoff between scripted checks and what the key can reach: decide
+it on purpose.
 
 ```
 Host win-endpoint
@@ -136,21 +135,3 @@ Any additional method listed in those parentheses is a remaining password path.
 - [x] Host key fingerprint verified out-of-band
 - [x] Default shell = PowerShell (PS7)
 - [x] Password authentication disabled *(completed after A.1)*
-
-## Phase C ruling: SSH stays, as the management plane
-
-*Ruled 2026-11-30. This section used to park the decision.*
-
-In Phase C this endpoint becomes a Hyper-V host. The range's victims and its attacker run on
-it as VMs behind an internal switch, and the host itself is not a target. Its SSH stays on,
-key-only, as the management plane: range builds and the test harness run over it.
-
-What makes that safe is the fence, not the key. Nothing on the range's network may reach the
-host, on SSH or on any other port. That is tested, not assumed: a full TCP scan of the host's
-gateway address, run from the attacker VM and from the domain controller, must find no open
-port (Phase C criterion ISC-302). Until that scan has passed on the built range, this ruling
-is a plan and not a fact.
-
-Section 3 was written when the endpoint itself was going to be the victim. The dedicated key
-is still the right call. The failure mode to avoid has not changed: an admin-authorized key
-on a host that a deliberately weak machine can reach.

@@ -1,8 +1,7 @@
 # Hyper-V on the Windows endpoint: a hypervisor that is still a monitored host
 
 > **What this does:** turns the Windows endpoint into a Hyper-V host for the Phase C range
-> without losing what Phases A and B proved on it. It stays agent 001, keeps Sysmon, and keeps
-> its key-only SSH as the management plane.
+> without losing what Phases A and B proved on it. It stays agent 001 and keeps Sysmon.
 >
 > **Why it matters for a SOC:** the range needs somewhere to run, and a second machine was not
 > bought for it. Changing a monitored host this much can quietly break the monitoring, so
@@ -68,8 +67,7 @@ Get-Service WazuhSvc, Sysmon64
 Want: `Get-VMHost` answers, the feature is `Enabled`, no VM yet, both services Running.
 
 **Hyper-V creates its own `Default Switch`,** internal, with NAT and DHCP. The range never
-uses it. The range gets a switch of its own, and what the Default Switch can reach is checked
-when the fence is built.
+uses it. The range gets a switch of its own.
 
 On the manager, agent 001 is Active and its Sysmon events are indexed within 10 minutes of
 boot. Here the first one landed 28 seconds after boot.
