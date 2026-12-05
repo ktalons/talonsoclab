@@ -84,6 +84,16 @@ describe("render", () => {
     expect(() => render(reference.replace('peer="docker-default"', "peer=x"), "soc-recon-manager", "m")).toThrow(/2 times/);
   });
 
+  // Review 2026-12-04: the leftover check read the finished profile, so a service name that
+  // itself holds "docker-default" was refused as an unreplaced reference.
+  test("accepts a service name that holds docker-default inside it", () => {
+    const text = render(reference, "soc-docker-default", "wazuh.manager");
+    const body = text.slice(text.indexOf("# profile generated"));
+    expect(body.split('"soc-docker-default"').length).toBe(4);
+    expect(body.split('"soc-docker-default//&unconfined"').length).toBe(3);
+    expect(body.split("soc-docker-default").join("")).not.toContain("docker-default");
+  });
+
   for (const name of ["soc recon", 'a"b', "Soc-Recon", "a=b", ""]) {
     test(`refuses the profile name ${JSON.stringify(name)}`, () => {
       expect(() => render(reference, name, "m")).toThrow(/kebab-case/);

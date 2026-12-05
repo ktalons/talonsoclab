@@ -93,10 +93,13 @@ export function render(reference: string, name: string, service: string): string
   // NOTE: the name is quoted in the profile, but a quote or space would still split a subj= pin.
   // Kebab-case also holds none of the characters moby escapes in a peer pattern.
   if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`profile name ${name} is not lowercase kebab-case`);
-  const body = reference.split(stacked).join(`"${stackedLabel(name)}"`).split(plain).join(`"${name}"`);
-  // WARN: a name the two patterns above did not reach would leave a rule pointing at docker-default.
-  if (body.includes(DEFAULT_NAME)) throw new Error(`${REFERENCE} names ${DEFAULT_NAME} outside its quoted names`);
-  return header(name, service) + body;
+  // WARN: a name the two patterns did not reach would leave a rule pointing at docker-default.
+  // Read on the reference with its known names taken out, not on the finished profile, so a
+  // service name that itself holds "docker-default" is not taken for a leftover.
+  if (reference.split(stacked).join("").split(plain).join("").includes(DEFAULT_NAME)) {
+    throw new Error(`${REFERENCE} names ${DEFAULT_NAME} outside its quoted names`);
+  }
+  return header(name, service) + reference.split(stacked).join(`"${stackedLabel(name)}"`).split(plain).join(`"${name}"`);
 }
 
 /** The apparmor entries of one compose service's security_opt. */
