@@ -47,6 +47,8 @@ if ! command -v bun >/dev/null 2>&1; then
   exit 1
 fi
 bun "$root/tools/leakcheck.ts" --staged
+# ISA ISC-405: no tracked document states the lab's live exposure outside the allow list.
+bun "$root/tools/exposure-check.ts" --staged
 # ISA ISC-105: a commit that touches a shared agent group must carry a receipt from a
 # verify-agent-conf run on the box that matches the staged files and the pinned image.
 # SECURITY: fail closed. The listing's exit status is checked on its own, because a test

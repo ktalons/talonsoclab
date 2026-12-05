@@ -1,0 +1,62 @@
+[
+  {
+    "path": "deploy/soc-recon/apparmor/README.md",
+    "rule": "defense-gap",
+    "sha256": "40771440d161a2879acda41d850baf28c9041387f0f5e7f23b7c5379e65e178e",
+    "reason": "Docker's stock default on every host, stated to say how the reference was rendered; not a choice this lab made."
+  },
+  {
+    "path": "phase-a-foundation/runbooks/00-host-ubuntu-docker.md",
+    "rule": "open-ports",
+    "sha256": "63ffc94ba8a61977719a3fa090c2a72dad3e07f24979c87f180d3be412c07a38",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: the SOC host's allowed ports are the runbook's acceptance line."
+  },
+  {
+    "path": "phase-a-foundation/runbooks/09-tier2-backups.md",
+    "rule": "weak-credential",
+    "sha256": "de6cb33b1949e3636dfd6c6c5770838165a60d228e09165bb0e0230f2440aea6",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: the backup tools refuse a seal key with a passphrase, so the runbook has to say so."
+  },
+  {
+    "path": "phase-a-foundation/runbooks/09-tier2-backups.md",
+    "rule": "weak-credential",
+    "sha256": "71f0613eec7387b00169f3cb9967d1ffbdb245e99ea35c9f003f63f14e3b7629",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: the backup tools refuse a seal key with a passphrase, so the runbook has to say so."
+  },
+  {
+    "path": "phase-b-detection/CONSTRUCTS.md",
+    "rule": "defense-gap",
+    "sha256": "ab9365501386af577485dffafe14cdd851b5116fba6dd9f53169fe57882b73e9",
+    "reason": "A general limit of the rule on any host, not a statement about this lab's Defender."
+  },
+  {
+    "path": "phase-b-detection/README.md",
+    "rule": "defense-gap",
+    "sha256": "e8d435b5ff8b449fd0a309fd41119355b5ebef94fd7170b7042482f24bae6e95",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: Phase B's writeup leads with its misses, and this is one of them."
+  },
+  {
+    "path": "phase-b-detection/README.md",
+    "rule": "defense-gap",
+    "sha256": "4a3201998c12438746aa9c17de6d5b02b153947cd2685b317e8850870cc9e20d",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: Phase B's writeup leads with its misses, and this is one of them."
+  },
+  {
+    "path": "phase-b-detection/README.md",
+    "rule": "defense-gap",
+    "sha256": "ca2dc28ed3a2001eb5f4ac391114da61f5896d54dbddb6ccd24c5cd5d06ad2cf",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: Phase B's writeup leads with its misses, and this is one of them."
+  },
+  {
+    "path": "phase-b-detection/README.md",
+    "rule": "defense-gap",
+    "sha256": "6ea877545bf01eeb6a35868d8bf2abfc338296a02f52c980ef279af7247b3f7a",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: Phase B's writeup leads with its misses, and this is one of them."
+  },
+  {
+    "path": "tools/README.md",
+    "rule": "defense-gap",
+    "sha256": "d473d201fa81789541d2bd818734248339fd950df4ed0dbd4093152edb775a94",
+    "reason": "Published before 2026-12-05 and kept public on Kyle's ruling of that day: the harness's prerequisite contract, also held in its source."
+  }
+]

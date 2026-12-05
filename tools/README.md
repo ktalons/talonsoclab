@@ -255,6 +255,74 @@ Random bytes can then look like an address, and since nothing silences an
 identifier, such a file needs a human look. Narrowing either behavior could miss
 a real leak.
 
+## exposure-check
+
+`leakcheck` stops an identifier. `exposure-check.ts` stops a different kind of line: prose
+that tells a reader where this lab is soft right now. A public runbook carries the procedure.
+What the lab's own state is today belongs in the notes that are not tracked.
+
+```bash
+bun tools/exposure-check.ts                    # every tracked .md file in the working tree
+bun tools/exposure-check.ts --paths <file>...  # a draft, tracked or not, with no allow list
+bun tools/exposure-check.ts --entries          # an allow entry per finding, reason left blank
+bun tools/exposure-check.ts --no-allow         # list every statement, the allowed ones too
+bun tools/exposure-check.ts --show             # print each sentence beside its place
+bun test tools/exposure-check.test.ts
+```
+
+Exit 0 is clean, 1 is a finding or an allow list problem, 2 is a usage error or a git read
+that failed. `--staged` and `--pushed` are the hooks' modes.
+
+A finding prints its file, its line and its rule, never the sentence. A hook's output and a
+workflow's log would otherwise be one more copy of it, and a workflow log is public. `--show`
+prints the sentence, for a read on your own machine.
+
+It reads Markdown as prose: a paragraph, a list item, a heading or a table row is put back
+on one line and split into sentences, so a statement that wraps is still one statement. A
+line inside a code fence is read alone. A fence is one Markdown itself would open: a line
+indented four spaces is not, and a fence left without its closing line is read both ways, so
+the prose after it is still joined. Five rules, each on one sentence:
+
+| Rule | A sentence that |
+|---|---|
+| `service-left-open` | says a remote-access service or a port is staying reachable, or calls one a management plane or an attack surface |
+| `unverified-control` | names a network boundary or a protective setting as something still to be proven |
+| `weak-credential` | says a key or an account carries nothing to unlock it, or makes such a key |
+| `defense-gap` | names a defense beside an exemption from it, or beside a time it failed to act |
+| `open-ports` | lists the port numbers a host accepts |
+
+`defense-gap` is also read across two neighbouring sentences, a paragraph break between them
+or not, since the defense is often named in one and its miss in the next. Overlapping pairs
+are each listed, so one allowed sentence never covers a new one written beside it.
+
+**The allow list.** `tools/exposure-allow.json` holds the statements that stay public on
+purpose. An entry is a path, a rule, the SHA-256 of the exact sentence and a reason. The hash
+means an entry covers one sentence as written: reword the sentence and the question is asked
+again. An entry with no reason is refused, and so is an entry that matches nothing, so the
+list cannot outlive the text it was written for. The list holds hashes and not the sentences,
+so it is not an index of them.
+
+**The hooks.** `pre-commit` reads the index copy of every tracked `.md` file and of the allow
+list. `pre-push` reads the tree of each pushed tip with that tree's own allow list, so a
+merge or a rebase is held to the same check. Every pushed tree is read, with or without a
+copy of this tool in it, so a commit that renames the tool does not switch the check off. A
+tag on a bare tree is read like a commit. Each hook runs from the checkout it guards, so a
+checkout from before this tool runs its own older hook, which never calls it; a checkout
+that has the hook and lacks the tool is refused, on purpose. The `coverage gate` workflow runs the same check on every push to
+`main`.
+
+**What it does not stop.** It matches phrases, so it guards against an honest mistake and
+not against a careful one. A statement worded outside the five rules passes. So does one in
+a commit message, a code comment, a file that is not Markdown, or a picture. A sentence that
+denies the thing (a door said to be shut, a defense said to be whole) passes on purpose, so
+a denial worded as a double negative would too. A tracked link is not followed in any mode.
+It also refuses some harmless sentences, since it reads words and not meaning: a defense
+named beside "left untouched" is refused whatever was left untouched. Reword the sentence,
+or add an entry that says why it is harmless. No folder
+is skipped. It reads the tip of a push and not each commit under it, and text already
+in history stays there. A draft still needs a read by its author with this question in mind:
+does this sentence tell a stranger what is reachable, unlocked or unproven here today?
+
 ## noise-lint
 
 `noise-lint.ts` holds every Wazuh suppression rule to the B.0 keying rules

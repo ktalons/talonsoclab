@@ -2,7 +2,7 @@
 # ******************************************************************************
 # *Title: pre-push*
 # *Author: Kyle Versluis*
-# *Description: Block a push that fails leakcheck or the coverage check.*
+# *Description: Block a push that fails leakcheck or a pushed-tree check.*
 # ******************************************************************************
 
 # *--- Configuration ---*
@@ -124,3 +124,6 @@ while read -r ref sha _ _; do
     exit "$status"
   fi
 done <<<"$lines"
+# ISA ISC-405: the tree of each pushed tip is held to the exposure check, with its own allow list.
+# Last, so a ref git cannot read is refused by the loop above, in its own words.
+bun "$root/tools/exposure-check.ts" --pushed <<<"$lines"

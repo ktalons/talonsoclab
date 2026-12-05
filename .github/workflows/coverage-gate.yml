@@ -1,12 +1,12 @@
 # ******************************************************************************
 # *Title: coverage gate*
 # *Author: Kyle Versluis*
-# *Description: Reruns the coverage checks on every push to main.*
+# *Description: Reruns the hooks' tree checks on every push to main.*
 # ******************************************************************************
-# The pre-commit and pre-push hooks run these same two commands on the author's
+# The pre-commit and pre-push hooks run these same commands on the author's
 # machine, and a hook can be skipped. This job cannot stop a push. It marks the
 # commit, so a push that went around the hooks shows as a failed check.
-# tools/README.md, section "coverage", says what each command holds.
+# tools/README.md, sections "coverage" and "exposure-check", say what each command holds.
 name: coverage gate
 
 on:
@@ -37,3 +37,5 @@ jobs:
         run: bun tools/coverage.ts check --final
       - name: No count typed by hand in the writeup
         run: bun tools/coverage.ts claims phase-b-detection/README.md
+      - name: No statement of the lab's live exposure outside the allow list
+        run: bun tools/exposure-check.ts

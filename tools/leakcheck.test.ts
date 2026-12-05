@@ -95,6 +95,8 @@ beforeAll(() => {
   env.GIT_CONFIG_GLOBAL = join(scratch, "gitconfig");
   env.GIT_CONFIG_NOSYSTEM = "1";
   cpSync(join(REAL_ROOT, "tools", "leakcheck.ts"), join(repo, "tools", "leakcheck.ts"));
+  // The hooks run this one too.
+  cpSync(join(REAL_ROOT, "tools", "exposure-check.ts"), join(repo, "tools", "exposure-check.ts"));
   cpSync(join(REAL_ROOT, "tools", "hooks"), join(repo, "tools", "hooks"), { recursive: true });
   writeFileSync(join(repo, "tools", "leak-denylist.txt"), `${LEAK}   # the only literal, with a trailing comment\n`);
   expect(git("init", "-q").code).toBe(0);
