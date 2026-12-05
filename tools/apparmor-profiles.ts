@@ -20,7 +20,7 @@ export const COMPOSE = `${DEPLOY}/docker-compose.yml`;
 export const REFERENCE = "docker-default.reference";
 // SECURITY: the reference is the root every profile is checked against, so it is pinned.
 // A new Docker template means a new digest here, changed on purpose beside the new text.
-export const REFERENCE_SHA256 = "93651c1f3c0f17c84bf7a2f2af85daf18eb0d031ca540a594f632f2862e7685d";
+export const REFERENCE_SHA256 = "b84de56ea00f1365b3405a8ef07597b0c1563434039230aec84aa86d83bf65d5";
 // Files compose merges over the one checked, without being asked.
 const OVERRIDES = ["compose.override.yaml", "compose.override.yml", "docker-compose.override.yaml", "docker-compose.override.yml"];
 // Other names compose looks for in the same folder. With one of them present, which file a
@@ -29,6 +29,10 @@ const SHADOWS = ["compose.yaml", "compose.yml", "docker-compose.yaml"];
 const DEFAULT_NAME = "docker-default";
 // The template names itself three times: the profile line, the signal peer, the ptrace peer.
 const NAME_COUNT = 3;
+// With kernel.apparmor_restrict_unprivileged_unconfined=1 the kernel stacks an unprivileged
+// profile change, and the template allows that stacked label as a second signal and ptrace peer.
+const STACK_PEER = "unconfined";
+const STACKED_COUNT = 2;
 // Compose service to profile, one to one. A new service is added here on purpose.
 export const SERVICES: Record<string, string> = {
   "wazuh.indexer": "soc-recon-indexer",
@@ -67,15 +71,32 @@ const header = (name: string, service: string) =>
 
 // *--- Core Logic ---*
 
-/** One service's profile: the reference with its three names swapped, under a header. */
+/**
+ * The label the kernel gives a profile stacked with unconfined. Its parts are sorted and
+ * deduplicated, as moby's StackedPeerName does, so the profile's name is not always first.
+ */
+export function stackedLabel(name: string): string {
+  return [...new Set([name, STACK_PEER])].sort().join("//&");
+}
+
+/** One service's profile: the reference with its names swapped, plain and stacked, under a header. */
 export function render(reference: string, name: string, service: string): string {
-  const parts = reference.split(`"${DEFAULT_NAME}"`);
-  if (parts.length !== NAME_COUNT + 1) {
-    throw new Error(`${REFERENCE} names "${DEFAULT_NAME}" ${parts.length - 1} times, expected ${NAME_COUNT}`);
+  const plain = `"${DEFAULT_NAME}"`;
+  const stacked = `"${stackedLabel(DEFAULT_NAME)}"`;
+  const count = (needle: string) => reference.split(needle).length - 1;
+  if (count(plain) !== NAME_COUNT) {
+    throw new Error(`${REFERENCE} names "${DEFAULT_NAME}" ${count(plain)} times, expected ${NAME_COUNT}`);
+  }
+  if (count(stacked) !== STACKED_COUNT) {
+    throw new Error(`${REFERENCE} names the stacked label ${count(stacked)} times, expected ${STACKED_COUNT}`);
   }
   // NOTE: the name is quoted in the profile, but a quote or space would still split a subj= pin.
+  // Kebab-case also holds none of the characters moby escapes in a peer pattern.
   if (!/^[a-z][a-z0-9-]*$/.test(name)) throw new Error(`profile name ${name} is not lowercase kebab-case`);
-  return header(name, service) + parts.join(`"${name}"`);
+  const body = reference.split(stacked).join(`"${stackedLabel(name)}"`).split(plain).join(`"${name}"`);
+  // WARN: a name the two patterns above did not reach would leave a rule pointing at docker-default.
+  if (body.includes(DEFAULT_NAME)) throw new Error(`${REFERENCE} names ${DEFAULT_NAME} outside its quoted names`);
+  return header(name, service) + body;
 }
 
 /** The apparmor entries of one compose service's security_opt. */

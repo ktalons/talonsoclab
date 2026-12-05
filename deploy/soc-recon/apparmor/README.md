@@ -15,16 +15,24 @@ instead of the one every container shares
 | `suricata` | `soc-recon-suricata` |
 
 Nothing in a profile is tighter or looser than Docker's default. The only change is the name,
-which appears three times: the profile line, and the two rules that let a container's own
-processes signal and trace each other.
+which appears five times: the profile line, the two rules that let a container's own
+processes signal and trace each other, and the same two rules again for the stacked label.
+When `kernel.apparmor_restrict_unprivileged_unconfined` is 1, as it is on this box, the kernel
+turns an unprivileged profile change into a stack and labels the process
+`<name>//&unconfined`, with the parts sorted by name.
 
 ## Where the text comes from
 
 Docker never writes `docker-default` to disk. The daemon renders it from a template when it
 starts and loads the result into the kernel. `docker-default.reference` is that template
-rendered for this box: `github.com/moby/profiles/apparmor` v0.2.2 (Apache-2.0), as vendored in
-Docker 29.9.2, on a host where `/etc/apparmor.d` holds `abi/3.0`, `tunables/global` and
+rendered for this box: `github.com/moby/profiles/apparmor` v0.3.1 (Apache-2.0), as vendored in
+Docker 29.10.1, on a host where `/etc/apparmor.d` holds `abi/3.0`, `tunables/global` and
 `abstractions/base` and the daemon runs unconfined.
+
+The kernel keeps only the compiled profile, so the text cannot be read back from a running
+daemon. This copy was rendered from the template source outside Docker. The renderer was
+first run on the 29.9.2 template, where it gave the earlier reference byte for byte, and the
+four profiles made from the new text compile under the box's own `apparmor_parser` 5.0.2.
 
 ```bash
 bun tools/apparmor-profiles.ts           # profiles match the reference, compose names each one once
@@ -41,23 +49,25 @@ elsewhere (`extends`, `include`, an override file, a variable in `security_opt`)
 ## After a docker-ce upgrade
 
 The template changes between Docker releases. This one already differs from older ones: it
-sets the ABI and denies `AF_ALG` and `AF_VSOCK` sockets. A copy made from an old template keeps
-working and misses whatever the new default added, and nothing alerts on that. So the check is
-by hand, after every `docker-ce` upgrade (runbook 00, section 5):
+sets the ABI, denies `AF_ALG` and `AF_VSOCK` sockets, and since 29.10.1 denies eleven socket
+families the kernel has dropped and allows the stacked label as a signal and ptrace peer. A
+copy made from an old template keeps working and misses whatever the new default added, and
+nothing alerts on that. So the check is by hand, after every `docker-ce` upgrade (runbook 00,
+section 5):
 
 ```bash
 docker version --format '{{.Server.Version}}'     # on the box: the new version
 # from a machine with gh: both source files at the old tag and at the new one
 t=repos/moby/moby/contents/vendor/github.com/moby/profiles/apparmor
 for f in template.go apparmor.go; do
-  diff <(gh api "$t/$f?ref=docker-v29.9.2" -q .content | base64 -d) \
+  diff <(gh api "$t/$f?ref=docker-v29.10.1" -q .content | base64 -d) \
        <(gh api "$t/$f?ref=docker-v<new version>" -q .content | base64 -d)
 done
 ```
 
 Both files matter: `template.go` is the profile text, and `apparmor.go` picks the ABI line
-and the includes that go into it. No output means neither moved and the copies stand (both are
-identical at 29.9.3, which the box has run since 2026-11-15; checked again that day). Any output means: work out what the new pair renders
+and the includes that go into it. No output means neither moved and the copies stand (29.9.2 and
+29.9.3 were identical; 29.10.1 changed both files). Any output means: work out what the new pair renders
 to on this host, change `docker-default.reference` to match, update `REFERENCE_SHA256` in
 `tools/apparmor-profiles.ts`, run `bun tools/apparmor-profiles.ts --write`, install and load
 the four files again, recreate the stack, and change the version named in this file.

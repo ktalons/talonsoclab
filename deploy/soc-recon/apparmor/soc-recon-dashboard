@@ -11,6 +11,19 @@ profile "soc-recon-dashboard" flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
 
   network,
+  # Disallow obsolete socket families removed from the Linux kernel.
+  # AF_DECnet has no AppArmor family name, so it cannot be denied here.
+  deny network ax25,
+  deny network ipx,
+  deny network appletalk,
+  deny network netrom,
+  deny network rose,
+  deny network econet,
+  deny network atmsvc,
+  deny network irda,
+  deny network wanpipe,
+  deny network isdn,
+  deny network caif,
   # Disallow AF_ALG (Linux kernel crypto API); see https://copy.fail/
   deny network alg,
   # Disallow AF_VSOCK to prevent host/guest communication.
@@ -18,16 +31,6 @@ profile "soc-recon-dashboard" flags=(attach_disconnected,mediate_deleted) {
   capability,
   file,
   umount,
-  # Host (privileged) processes may send signals to container processes.
-  signal (receive) peer=unconfined,
-  # runc may send signals to container processes (for "docker stop").
-  signal (receive) peer=runc,
-  # crun may send signals to container processes (for "docker stop" when used with crun OCI runtime).
-  signal (receive) peer=crun,
-  # dockerd may send signals to container processes (for "docker kill").
-  signal (receive) peer="unconfined",
-  # Container processes may send signals amongst themselves.
-  signal (send,receive) peer="soc-recon-dashboard",
 
   deny @{PROC}/* w,   # deny write for all files directly in /proc (not in a subdir)
   # deny write to files not in /proc/<number>/** or /proc/sys/**
@@ -48,7 +51,23 @@ profile "soc-recon-dashboard" flags=(attach_disconnected,mediate_deleted) {
   deny /sys/devices/virtual/powercap/** rwklx,
   deny /sys/kernel/security/** rwklx,
 
-  # allow processes within the container to trace each other,
-  # provided all other LSM and yama setting allow it.
+  # Host (privileged) processes may send signals to container processes.
+  signal (receive) peer=unconfined,
+  # runc may send signals to container processes (for "docker stop").
+  signal (receive) peer=runc,
+  # crun may send signals to container processes (for "docker stop").
+  signal (receive) peer=crun,
+  # dockerd may send signals to container processes (for "docker kill").
+  signal (receive) peer=unconfined,
+  # Container processes may send signals amongst themselves.
+  signal (send,receive) peer="soc-recon-dashboard",
+  # With kernel.apparmor_restrict_unprivileged_unconfined=1, an unprivileged
+  # profile change is converted to stacking, producing a stacked label such
+  # as "<name>//&unconfined".
+  # Allow signals to peers with this stacked label as well.
+  signal (send,receive) peer="soc-recon-dashboard//&unconfined",
+  # allow processes within the container to trace each other, provided all other LSM and yama settings allow it.
   ptrace (trace,tracedby,read,readby) peer="soc-recon-dashboard",
+  # Same stacked-label peer as the signal rule above.
+  ptrace (trace,tracedby,read,readby) peer="soc-recon-dashboard//&unconfined",
 }

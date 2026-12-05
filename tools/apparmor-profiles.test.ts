@@ -10,7 +10,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { cpSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { check, COMPOSE, PROFILE_DIR, PROFILES, REFERENCE, render, SERVICES, write } from "./apparmor-profiles.ts";
+import { check, COMPOSE, PROFILE_DIR, PROFILES, REFERENCE, render, SERVICES, stackedLabel, write } from "./apparmor-profiles.ts";
 
 // *--- Configuration ---*
 
@@ -41,12 +41,36 @@ afterAll(() => {
 // *--- Tests ---*
 
 describe("render", () => {
-  test("a service profile is the reference with only its three names changed", () => {
+  test("a service profile is the reference with only its names changed, three plain and two stacked", () => {
     const text = render(reference, "soc-recon-manager", "wazuh.manager");
     const body = text.slice(text.indexOf("# profile generated"));
     expect(body.split('"soc-recon-manager"').length).toBe(4);
-    expect(body.split('"soc-recon-manager"').join('"docker-default"')).toBe(reference);
+    expect(body.split('"soc-recon-manager//&unconfined"').length).toBe(3);
+    const back = body.split('"soc-recon-manager//&unconfined"').join('"docker-default//&unconfined"').split('"soc-recon-manager"').join('"docker-default"');
+    expect(back).toBe(reference);
     expect(body).not.toContain("docker-default");
+  });
+
+  // Docker 29.10.1: the template gained a stacked-label peer for signal and for ptrace.
+  test("the stacked peers carry the service's own name, for signal and for ptrace", () => {
+    const text = render(reference, "soc-recon-indexer", "wazuh.indexer");
+    expect(text).toContain('  signal (send,receive) peer="soc-recon-indexer//&unconfined",\n');
+    expect(text).toContain('  ptrace (trace,tracedby,read,readby) peer="soc-recon-indexer//&unconfined",\n');
+  });
+
+  test("a stacked label sorts its parts, as the kernel does", () => {
+    expect(stackedLabel("soc-recon-suricata")).toBe("soc-recon-suricata//&unconfined");
+    expect(stackedLabel("wazuh-late")).toBe("unconfined//&wazuh-late");
+    expect(stackedLabel("unconfined")).toBe("unconfined");
+    expect(render(reference, "wazuh-late", "w")).toContain('peer="unconfined//&wazuh-late",');
+  });
+
+  test("refuses a reference that lost one of its two stacked peers", () => {
+    expect(() => render(reference.replace('ptrace (trace,tracedby,read,readby) peer="docker-default//&unconfined"', "ptrace peer=x"), "soc-recon-manager", "m")).toThrow(/stacked label 1 times/);
+  });
+
+  test("refuses a reference that names docker-default where no swap reaches it", () => {
+    expect(() => render(reference.replace("  umount,\n", "  umount,\n  signal (send) peer=docker-default,\n"), "soc-recon-manager", "m")).toThrow(/outside its quoted names/);
   });
 
   test("every line above the reference text is a comment", () => {
@@ -73,7 +97,7 @@ describe("check: profile folder", () => {
   });
 
   test("the reference still carries the denies the copies must keep", () => {
-    for (const line of ["deny mount,", "deny network alg,", "deny network vsock,", "deny /sys/kernel/security/** rwklx,"]) {
+    for (const line of ["deny mount,", "deny network alg,", "deny network vsock,", "deny network ax25,", "deny network caif,", "deny /sys/kernel/security/** rwklx,"]) {
       expect(reference).toContain(`  ${line}\n`);
     }
     expect(reference).toContain("abi <abi/3.0>,\n");
@@ -98,6 +122,13 @@ describe("check: profile folder", () => {
     const dir = copy();
     const p = join(dir, "soc-recon-indexer");
     writeFileSync(p, readFileSync(p, "utf8").replace('signal (send,receive) peer="soc-recon-indexer"', 'signal (send,receive) peer="soc-recon-manager"'));
+    expect(problems(dir, LIVE_COMPOSE)).toEqual(["soc-recon-indexer: differs from docker-default.reference by more than its name"]);
+  });
+
+  test("refuses a profile whose stacked peer still names another profile", () => {
+    const dir = copy();
+    const p = join(dir, "soc-recon-indexer");
+    writeFileSync(p, readFileSync(p, "utf8").replace('ptrace (trace,tracedby,read,readby) peer="soc-recon-indexer//&unconfined"', 'ptrace (trace,tracedby,read,readby) peer="soc-recon-manager//&unconfined"'));
     expect(problems(dir, LIVE_COMPOSE)).toEqual(["soc-recon-indexer: differs from docker-default.reference by more than its name"]);
   });
 
