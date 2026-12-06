@@ -1,0 +1,52 @@
+{
+  "note": "Pin of the Phase C install images. Hashes read on the Hyper-V host 2026-12-05T21:35Z. The installed build of each VM is added when that VM reports one.",
+  "images": [
+    {
+      "role": "domain controller and member server",
+      "product": "Windows Server 2025 evaluation (Standard and Datacenter, Core and Desktop Experience)",
+      "file": "26100.32230.260111-0550.lt_release_svc_refresh_SERVER_EVAL_x64FRE_en-us.iso",
+      "bytes": 8152356864,
+      "sha256": "7b052573ba7894c9924e3e87ba732ccd354d18cb75a883efa9b900ea125bfd51",
+      "media_build": "26100.32230",
+      "source": "Microsoft Evaluation Center, fetched over HTTPS 2026-12-05",
+      "publisher_hash": null,
+      "evaluation_days": 180
+    },
+    {
+      "role": "workstation",
+      "product": "Windows 11 Enterprise LTSC 2024 evaluation",
+      "file": "26100.1742.240906-0331.ge_release_svc_refresh_CLIENT_LTSC_EVAL_x64FRE_en-us.iso",
+      "bytes": 5112850432,
+      "sha256": "67cec5865eaa037a72ddc633a717a10a2bed50778862267223ddb9c60ef5da68",
+      "media_build": "26100.1742",
+      "source": "Microsoft Evaluation Center, fetched over HTTPS 2026-12-05",
+      "publisher_hash": null,
+      "evaluation_days": 90
+    },
+    {
+      "role": "attacker",
+      "product": "Kali Linux 2026.3, prebuilt Hyper-V image",
+      "image_date": "2026-10-09 (from the bundled create-vm.ps1)",
+      "file": "kali-linux-2026.3-hyperv-amd64.7z",
+      "bytes": 3924175648,
+      "sha256": "f3a99b35d73126f3cb54d1375c2cef3e5b0ee217dfd1c051fcfe947d4cae1d3d",
+      "media_build": "2026.3",
+      "source": "Kali download page, fetched 2026-12-05",
+      "publisher_hash": "f3a99b35d73126f3cb54d1375c2cef3e5b0ee217dfd1c051fcfe947d4cae1d3d",
+      "publisher_hash_source": "cdimage.kali.org/kali-2026.3/SHA256SUMS; GPG signature good, key 827C8569F2518CC677FECA1AED65462EC8D5E4C5 (Kali Linux Archive Automatic Signing Key 2025), checked 2026-12-05",
+      "evaluation_days": null
+    },
+    {
+      "role": "not used: the attacker runs from the prebuilt image; kept as fetched media",
+      "product": "Kali Linux 2026.3, installer ISO",
+      "file": "kali-linux-2026.3-installer-amd64.iso",
+      "bytes": 5047031808,
+      "sha256": "db9cbed33edb45727d16911813c2434fcd1419585007884153be22a03b30ec2f",
+      "media_build": "2026.3",
+      "source": "Kali download page, fetched 2026-12-05",
+      "publisher_hash": "db9cbed33edb45727d16911813c2434fcd1419585007884153be22a03b30ec2f",
+      "publisher_hash_source": "cdimage.kali.org/kali-2026.3/SHA256SUMS; GPG signature good, key 827C8569F2518CC677FECA1AED65462EC8D5E4C5 (Kali Linux Archive Automatic Signing Key 2025), checked 2026-12-05",
+      "evaluation_days": null
+    }
+  ]
+}

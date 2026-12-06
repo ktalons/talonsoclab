@@ -29,6 +29,15 @@ Every page in TalonSocLab, by phase, and what it covers.
 | [Noise baseline](../phase-b-detection/NOISE-BASELINE.md) | The alert volume measured before any rule was written |
 | [Sigma constructs](../phase-b-detection/CONSTRUCTS.md) | Every Sigma construct the 18 ports met and how each is written in Wazuh XML |
 
+## Phase C: Active Directory attack and defense
+
+| Page | What it covers |
+|---|---|
+| [Phase C overview](../phase-c-active-directory/README.md) | The range, its runbooks so far, and the image pin |
+| [00 Range media](../phase-c-active-directory/runbooks/00-range-media.md) | The install images, fetched, hashed and pinned |
+| [01 Range switch and fence](../phase-c-active-directory/runbooks/01-switch-and-fence.md) | An internal switch with NAT, fenced per VM and tested from every side |
+| [02 Attacker VM](../phase-c-active-directory/runbooks/02-attacker-vm.md) | Kali from the prebuilt Hyper-V image, by wizard and by cmdlet |
+
 ## Deployment and tools
 
 | Page | What it covers |

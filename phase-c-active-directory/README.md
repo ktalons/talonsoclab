@@ -1,0 +1,26 @@
+# Phase C: Active Directory attack and defense
+
+A small Windows domain, weak on purpose, built by hand on the lab's Hyper-V host. In progress.
+
+The plan is a domain controller with a certificate authority, a member server, a workstation
+and a Kali attacker on one internal virtual switch. The switch is fenced, and the fence is
+tested from every side before anything weak joins. So far the range holds the attacker.
+
+## Runbooks
+
+Each runbook is run by hand first, one section at a time, and records what it showed.
+
+| # | Step | Status |
+|---|---|:--:|
+| [00](runbooks/00-range-media.md) | Range media: the install images, fetched, hashed and pinned | ✅ |
+| [01](runbooks/01-switch-and-fence.md) | The range switch and its fence, tested from the range and from the home LAN | ✅ |
+| [02](runbooks/02-attacker-vm.md) | The attacker VM: Kali from the prebuilt Hyper-V image | ✅ |
+
+The domain controller is next.
+
+## Image pin
+
+[`images.json`](images.json) holds the name, size and SHA-256 of each install image. The
+installed build of each VM is added when that VM reports one.
+
+[Back to the documentation index](../docs/README.md)
