@@ -10,7 +10,17 @@
       "media_build": "26100.32230",
       "source": "Microsoft Evaluation Center, fetched over HTTPS 2026-12-05",
       "publisher_hash": null,
-      "evaluation_days": 180
+      "evaluation_days": 180,
+      "installed": [
+        {
+          "vm": "DC01",
+          "edition": "Windows Server 2025 Standard Evaluation (Desktop Experience)",
+          "installed_build": "26100.33822",
+          "updates": ["KB5072725", "KB5131079", "KB5127690", "KB5131080"],
+          "patched_and_frozen": "2026-12-06",
+          "evaluation_ends": "2027-06-04"
+        }
+      ]
     },
     {
       "role": "workstation",
