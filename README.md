@@ -14,7 +14,7 @@
 | **A+ — Hardening** | Host timers with failure alerts, log retention, secrets out of argv, credential rotation, encrypted Tier 2 backups | <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> |
 | **B — Detection Engineering** | Sigma rule pack validated against MITRE ATT&CK | <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> |
 | **C — AD Attack & Defense** | Mini-AD, top-5 detection chain, purple-team report | ⏭ |
-| **D — Honeynet + Threat Intel** | [T-Pot, passive decoys and threat-intel enrichment](phase-d-honeynet/README.md) | 🔴 |
+| **D — Honeynet + Threat Intel** | T-Pot and passive decoys into OpenCTI with threat-intel enrichment | 🔴 |
 
 <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> complete &nbsp;·&nbsp; 🚧 in progress &nbsp;·&nbsp; ⏭ next &nbsp;·&nbsp; 🔴 not started
 
@@ -48,8 +48,15 @@ This is my first home lab. I learn by building the thing instead of reading abou
 - [Phase A overview](phase-a-foundation/README.md): the stack, its eleven runbooks, and acceptance
 - [Phase B writeup](phase-b-detection/README.md): the rule pack, its validation, and every miss with its cause
 - [Phase C overview](phase-c-active-directory/README.md): the range build and both investigation scenarios
-- [Tools](tools/README.md): leakcheck, the rule pipeline, the Atomic Red Team harness, and the coverage gate
 - [Documentation index](docs/README.md): every page in the repo, by phase
+
+<details>
+<summary>Design, reference, and project records</summary>
+
+- [Tools](tools/README.md): leakcheck, the rule pipeline, the Atomic Red Team harness, and the coverage gate
+- [Phase D honeynet plan](phase-d-honeynet/README.md): T-Pot, passive decoys and the evidence flow into Wazuh and OpenCTI
+
+</details>
 
 ## Contributing and security
 

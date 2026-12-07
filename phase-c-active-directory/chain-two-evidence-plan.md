@@ -58,3 +58,5 @@ switch. [Microsoft audit policy event reference](https://learn.microsoft.com/en-
    run ID. Label replay results synthetic and use live, rule-bound evidence for detection
    coverage claims. The [Phase D honeynet plan](../phase-d-honeynet/README.md) owns the
    passive decoy deployment.
+
+[Back to the documentation index](../docs/README.md)

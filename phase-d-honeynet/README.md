@@ -45,3 +45,5 @@ usable secrets, client-side scripts, callbacks or command channel.
 
 Phase C can use the same fields in its [chain two evidence replay](../phase-c-active-directory/chain-two-evidence-plan.md)
 before any honeynet deployment.
+
+[Back to the documentation index](../docs/README.md)
