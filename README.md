@@ -1,6 +1,6 @@
 ![TalonSocLab: personal SOC home lab](assets/talon-waveform.png)
 
-[![Phase](https://img.shields.io/badge/phase-C%20%C2%B7%20in%20dev-89b4fa)](https://ktalons.github.io/projects/talonsoclab/)
+[![Phase](https://img.shields.io/badge/phase-C%20%C2%B7%20in%20dev-89b4fa)](https://talons.blog/projects/talonsoclab/)
 [![Last commit](https://img.shields.io/github/last-commit/ktalons/talonsoclab)](https://github.com/ktalons/talonsoclab/commits/main)
 [![Wazuh](https://img.shields.io/badge/Wazuh-4.14-blue)](https://wazuh.com/)
 [![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-red)](https://attack.mitre.org/)
@@ -66,8 +66,8 @@ public issue; [SECURITY.md](SECURITY.md) has the details.
 
 ## Follow along
 
-<img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> Project page: <https://ktalons.github.io/projects/talonsoclab/><br>
-<img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> Blog posts as each phase ships: <https://ktalons.github.io/blog/><br>
+<img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> Project page: <https://talons.blog/projects/talonsoclab/><br>
+<img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> Blog posts as each phase ships: <https://talons.blog/blog/><br>
 <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> CASA (reasoning layer): <https://github.com/ktalons/casa-ai-agent><br>
-<img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> Main site: <https://ktalons.github.io/><br>
+<img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> Main site: <https://talons.blog/><br>
 <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> LinkedIn: <https://www.linkedin.com/in/ta1ons/>
