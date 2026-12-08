@@ -15,8 +15,9 @@ Each runbook is run by hand first, one section at a time, and records what it sh
 | [00](runbooks/00-range-media.md) | Range media: the install images, fetched, hashed and pinned | ✅ |
 | [01](runbooks/01-switch-and-fence.md) | The range switch and its fence, tested from the range and from the home LAN | ✅ |
 | [02](runbooks/02-attacker-vm.md) | The attacker VM: Kali from the prebuilt Hyper-V image | ✅ |
+| [03](runbooks/03-domain-controller.md) | The domain controller: fenced before first start, installed, patched once, promoted, way out closed | ✅ |
 
-The domain controller is next.
+The certificate authority is next.
 
 ## Investigation scenarios
 

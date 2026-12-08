@@ -37,6 +37,7 @@ Every page in TalonSocLab, by phase, and what it covers.
 | [00 Range media](../phase-c-active-directory/runbooks/00-range-media.md) | The install images, fetched, hashed and pinned |
 | [01 Range switch and fence](../phase-c-active-directory/runbooks/01-switch-and-fence.md) | An internal switch with NAT, fenced per VM and tested from every side |
 | [02 Attacker VM](../phase-c-active-directory/runbooks/02-attacker-vm.md) | Kali from the prebuilt Hyper-V image, by wizard and by cmdlet |
+| [03 Domain controller](../phase-c-active-directory/runbooks/03-domain-controller.md) | From an empty VM to a promoted DC, fenced first and closed before any weakness |
 | [Chain two investigation plan](../phase-c-active-directory/chain-two-evidence-plan.md) | AD CS, machine-speed replay and the evidence needed to reconstruct it |
 
 ## Phase D: Honeynet and threat intelligence
