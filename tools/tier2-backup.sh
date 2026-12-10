@@ -82,6 +82,31 @@ on_drive() {
     done
 }
 
+# SECURITY: pq_only <archive>: age's header names exactly one recipient stanza,
+# the post-quantum hybrid (mlkem768x25519). The box chose the recipient, so this
+# reads the bytes it wrote instead of trusting its check. A real header is four
+# lines and about 1.6 KB (age 1.4.0), so only the first 8 KB is read, and a file
+# whose header does not end in it, in 64 lines, or with age's own footer (three
+# dashes, a space, a 43-character MAC) is refused.
+# NOTE: head feeds awk through a process substitution, so head's SIGPIPE when awk
+# stops early does not count under pipefail.
+pq_only() {
+    LC_ALL=C awk '
+        NR == 1 { if ($0 != "age-encryption.org/v1") { bad = 1; exit } next }
+        NR > 64 { bad = 1; exit }
+        /^---/ { done = 1; if (substr($0, 1, 4) != "--- " || length($0) != 47) bad = 1; exit }
+        /^-> / { n++; if ($2 != "mlkem768x25519") bad = 1 }
+        END { exit !(done && n == 1 && !bad) }' < <(head -c 8192 -- "$1")
+}
+
+# box_key_ok <recipient> <public keys>: the box's recipient is one line, a
+# post-quantum key, and one of the identity's public keys. During a re-key the
+# identity holds the new key and the old one, so the restore can open both, and
+# age-keygen -y prints one public key per line.
+box_key_ok() {
+    [ -n "$1" ] && [[ $1 != *$'\n'* ]] && [[ $1 == age1pq1* ]] && grep -qxF -- "$1" <<<"$2"
+}
+
 # *--- Preflight ---*
 
 # Nothing below touches the box until the snapshot, so a refusal here costs no
@@ -125,7 +150,8 @@ sig=$(sign 'tier2 preflight') && sealed 'tier2 preflight' "$sig" ||
 # shellcheck disable=SC2016 # expands on the box
 rcpt=$(ssh -o BatchMode=yes "$BOX" bash -s -- "$REMOTE" <<<'grep -v -e "^#" -e "^[[:space:]]*$" -- "$1/tier2.recipient"') ||
     die "cannot read the box's tier2.recipient"
-[ "$rcpt" = "$pub" ] || die "the box encrypts to a key $IDENTITY cannot open"
+box_key_ok "$rcpt" "$pub" ||
+    die "the box's tier2.recipient must be one post-quantum key that $IDENTITY can open (runbook 09, section 1)"
 
 on_drive "$VOLUME/talonsoclab" "$DEST"
 free=$(df -Pk "$VOLUME" | awk 'NR == 2 { print $4 }')
@@ -240,6 +266,7 @@ for f in $want; do
     if tar -tzf "$part/$f" >/dev/null 2>&1; then
         die "$f lists without decryption"
     fi
+    pq_only "$part/$f" || die "$f is not encrypted to exactly one post-quantum recipient"
     (age -d -i "$IDENTITY" -- "$part/$f" | tar -tzf - >/dev/null) &
     bg=$!
     wait "$bg" || die "$f does not decrypt and list"
@@ -297,6 +324,14 @@ say "restore test: $(wc -l <<<"$backed" | tr -d ' ') config files match the live
 on_drive "${dirs[@]}" "$part"
 (cd -- "$part" && shasum -a 256 -c --quiet MANIFEST) || die "the copy changed during the run: it no longer matches MANIFEST"
 [ "$(cd -- "$part" && shasum -a 256 MANIFEST INFO)" = "$pin" ] || die "the copy changed during the run: MANIFEST or INFO is not the box's"
+# The bytes about to be signed are the box's (MANIFEST, pinned), and each is read
+# once more for its recipient. NOTE: the hash and this header check are separate
+# reads, so a drive writer racing between them could show this check a different
+# file; that matters only if the box itself wrote a classic archive, which its
+# load_recipient refuses, and a box that would already holds the plaintext.
+for f in $want; do
+    pq_only "$part/$f" || die "the copy changed during the run: $f is not post-quantum"
+done
 stmt=$(printf 'tier2 seal v1\nproject %s\nstamp %s\n%s' "$project" "$stamp" "$pin")
 sig=$(sign "$stmt") && sealed "$stmt" "$sig" || die "cannot sign the seal"
 # SECURITY: nothing may already sit under either name, and the writes use

@@ -1,5 +1,6 @@
 # The age public key Tier 2 archives are encrypted to (runbook 09).
-# Copy to tier2.recipient and replace the line below with the output of
+# Copy to tier2.recipient and replace the line below with the age1pq1 line of
 #   age-keygen -y ~/.config/talon/tier2-identity.txt
-# run on the Mac. Exactly one age1 line. The private key never comes here.
-age1<recipient>
+# run on the Mac. Exactly one line: a post-quantum age1pq1 key, 1,959
+# characters. A classic age1 key is refused. The private key never comes here.
+age1pq1<recipient>

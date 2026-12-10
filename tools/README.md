@@ -365,6 +365,7 @@ bun tools/wazuh-init.ts stock             # the rebuilt stock text, to diff agai
 bun test tools/wazuh-init.test.ts         # the check's plants, and both scripts run in a sandbox
 bun test tools/tier2-hold-scripts.test.ts # the hold in tier2-snapshot and tier2-hold, docker stubbed
 bun test tools/tier2-hold-probe.test.ts   # the hold probe on planted markers, graded by rules 100322 and 100323
+bun test tools/tier2-pq.test.ts           # post-quantum recipients: box and Mac checks, the Seal run, runbook 09 § 1 blocks run as written
 ```
 
 The sandbox runs the stock and the owned text on the Mac, every absolute path moved under a

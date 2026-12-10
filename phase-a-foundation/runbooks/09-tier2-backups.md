@@ -32,14 +32,24 @@ minutes**.
 
 ## 1. Setup, once — [MAC] then [BOX]
 
-Make the key pair on the Mac. The private half never leaves it:
+Make the key pair on the Mac with `age` 1.4.0 or later. The private half never leaves it:
 
 ```bash
-mkdir -p -m 700 ~/.config/talon
-age-keygen -o ~/.config/talon/tier2-identity.txt
-chmod 600 ~/.config/talon/tier2-identity.txt
-age-keygen -y ~/.config/talon/tier2-identity.txt        # the public key, age1...
+mkdir -p -m 700 ~/.config/talon &&
+age-keygen -pq -o ~/.config/talon/tier2-identity.txt &&
+chmod 600 ~/.config/talon/tier2-identity.txt &&
+pub=$(age-keygen -y ~/.config/talon/tier2-identity.txt) &&
+case $pub in age1pq1*) echo "$pub" ;; *) echo "not one post-quantum key"; false ;; esac
 ```
+
+Want one `age1pq1` line. `age-keygen` never overwrites a file, so on a Mac that already has an
+identity the block stops at once; a classic one is moved below, not made again.
+
+The key is post-quantum: a hybrid of ML-KEM-768 and X25519, so an archive stays shut even to
+someone who records it now and holds a quantum computer later. `-pq` asks for it by name, because
+`age-keygen` 1.3 still makes a classic key by default. Its public key is one line of 1,959
+characters. Both scripts refuse a classic `age1` key, and the Mac refuses to seal an archive whose
+header names anything but one `mlkem768x25519` recipient.
 
 Put a copy of the identity in the password manager (Tier 3 in PHOENIX). Losing it makes every
 archive unreadable.
@@ -55,7 +65,10 @@ printf 'tier2 namespaces="tier2" %s\n' "$(cat ~/.config/talon/tier2-sign.pub)" >
 
 Put the `tier2-allowed-signers` line in the password manager too; a restore on a new Mac needs
 it. Neither key has a passphrase, and both rest on the Mac login. The tools refuse a seal key
-with a passphrase, and a signers file that is not yours or that others can write.
+with a passphrase, and a signers file that is not yours or that others can write. The seal stays
+ed25519. The post-quantum key protects what the archives say; whether a seal is genuine still rests
+on ed25519, which a quantum computer could forge by recovering the signing key from its public key.
+That attack has to happen before a restore, not years later from a recording.
 
 **Re-keying the seal.** For a key retired or lost but never read, append the new line with `>>`
 and drop the old one once its three snapshots are pruned. For a key that may have been read,
@@ -65,20 +78,144 @@ Either way, replace the password-manager copy the same day.
 Each backup also appends a line to `~/.config/talon/tier2-sealed.log`, which the restore reads to
 say whether a snapshot is the newest sealed. Copy it to the password manager now and then.
 
-On the box, install `age` and give the deploy dir the public key:
+### `age` on the box
+
+The box needs `age` 1.4.0. Ubuntu's package can lag (1.2.1 cannot encrypt to a post-quantum key),
+so the box runs the upstream release, checked twice before it is installed: its Sigsum proof on the
+Mac, against upstream's two release keys pinned here, and its SHA-256 on both machines, against
+the value pinned here. Each block stops at the first failure, so nothing reaches the box or `sudo`
+unchecked.
 
 ```bash
-sudo apt install -y age
+# [MAC], in a new empty folder; sigsum-verify comes from Homebrew's sigsum-go
+d=$(mktemp -d) && cd "$d" &&
+gh release download v1.4.0 -R FiloSottile/age -p 'age-v1.4.0-linux-amd64.tar.gz*' &&
+printf '%s\n' \
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM1WpnEswJLPzvXJDiswowy48U+G+G1kmgwUE2eaRHZG' \
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAz2WM5CyPLqiNjk7CLl4roDXwKhQ0QExXLebukZEZFS' \
+  >age-sigsum-key.pub &&
+sigsum-verify -k age-sigsum-key.pub -P sigsum-generic-2025-1 \
+  age-v1.4.0-linux-amd64.tar.gz.proof <age-v1.4.0-linux-amd64.tar.gz &&
+echo '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age-v1.4.0-linux-amd64.tar.gz' |
+  shasum -a 256 -c - &&
+scp age-v1.4.0-linux-amd64.tar.gz soc-host: && echo SENT
 ```
+
+Want `age-v1.4.0-linux-amd64.tar.gz: OK`, then `SENT`.
 
 ```bash
-cd ~/talonsoclab/deploy/soc-recon
-cp tier2.recipient.example tier2.recipient
-# replace the age1<recipient> line with the public key printed on the Mac
+# [BOX], in the login's home: check and unpack one private copy, install from it
+d=$(mktemp -d) && cp age-v1.4.0-linux-amd64.tar.gz "$d/" && cd "$d" &&
+echo '63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd  age-v1.4.0-linux-amd64.tar.gz' |
+  sha256sum -c - &&
+tar -xzf age-v1.4.0-linux-amd64.tar.gz age/age &&
+v=$(./age/age --version) && [ "$v" = v1.4.0 ] &&
+sudo install -o root -g root -m 755 ./age/age /usr/local/bin/age &&
+sudo apt remove -y age && hash -r && command -v age && age --version &&
+cd && rm -rf -- "$d" age-v1.4.0-linux-amd64.tar.gz
 ```
 
-`tier2.recipient` is gitignored, and the script refuses anything but exactly one `age1` public
-key.
+Want `age-v1.4.0-linux-amd64.tar.gz: OK`, `/usr/local/bin/age`, then `v1.4.0`. Only `age` goes on the box: it encrypts and never
+decrypts. The box script puts `/usr/local/bin` first on its PATH. This copy is outside apt, so
+nothing updates it: watch upstream's releases, and treat a security fix to `age` as a priority
+change, as for a held package. A new version means a new pinned hash here, checked the same way.
+
+### The recipient
+
+The box's `tier2.recipient` holds the identity's `age1pq1` line and nothing else. From the Mac, the
+key is checked here first (one line, 1,959 characters), and the box replaces its file only after
+the new one arrived whole as one `age1pq1` line, so a failure leaves the old recipient in place:
+
+```bash
+key=$(age-keygen -y ~/.config/talon/tier2-identity.txt | grep '^age1pq1') &&
+[ "$(printf '%s\n' "$key" | wc -l)" -eq 1 ] && [ "${#key}" -eq 1959 ] &&
+printf '%s\n' "$key" | ssh soc-host 'set -e; cd talonsoclab/deploy/soc-recon
+  t=$(mktemp tier2.recipient.XXXXXX); trap "rm -f -- $t" EXIT
+  cat >"$t"
+  [ "$(wc -l <"$t")" -eq 1 ] && [ "$(wc -c <"$t")" -eq 1960 ] && grep -q "^age1pq1" "$t" ||
+    { echo "REFUSED: not one post-quantum key"; exit 1; }
+  [ ! -e tier2.recipient ] || { [ -f tier2.recipient ] && [ ! -L tier2.recipient ]; } ||
+    { echo "REFUSED: tier2.recipient is not a plain file"; exit 1; }
+  mv -f -- "$t" tier2.recipient; echo WRITTEN'
+```
+
+Want `WRITTEN`. Anything else exits non-zero and leaves the box's file as it was.
+
+`tier2.recipient` is gitignored. The box reads it once per run and encrypts every archive to that
+one checked value; it refuses anything but exactly one `age1pq1` key, before it stops anything.
+
+### Moving a classic key to a post-quantum one
+
+Snapshots taken before the move are encrypted to the old X25519 key, so keep it until they are
+gone. Install `age` on the box first (above), then on the Mac make the new key and put both keys in
+the one identity file, new first. The block runs once: it refuses unless the identity is exactly one
+classic key, works in a private temporary file, and replaces the identity only after that file is
+shown to hold exactly the two keys. On any failure the old identity is untouched and the new key's
+file is removed:
+
+```bash
+cd ~/.config/talon && (
+  set -eu; umask 077
+  [ ! -e tier2-identity-pq.txt ] || { echo "tier2-identity-pq.txt is left from an earlier try"; exit 1; }
+  old=$(age-keygen -y tier2-identity.txt)
+  case $old in age1pq1*|*$'\n'*) echo "the identity is not one classic key"; exit 1 ;; esac
+  tmp=
+  trap 'rm -f -- tier2-identity-pq.txt ${tmp:+"$tmp"}' EXIT
+  age-keygen -pq -o tier2-identity-pq.txt
+  new=$(age-keygen -y tier2-identity-pq.txt)
+  case $new in age1pq1*) ;; *) echo "not a post-quantum key"; exit 1 ;; esac
+  tmp=$(mktemp tier2-identity.XXXXXX)
+  cat tier2-identity-pq.txt tier2-identity.txt >"$tmp"
+  both=$(age-keygen -y "$tmp")
+  [ "$both" = "$(printf '%s\n%s' "$new" "$old")" ]
+  mv "$tmp" tier2-identity.txt
+  tmp=
+  echo MOVED
+)
+```
+
+`age -d` tries every key in the file, so the restore opens old and new snapshots alike, and the
+backup accepts the box's recipient when it is one of the file's keys and post-quantum. **Replace the
+password-manager copy now, before the next step:** until then the first post-quantum archive opens
+only with the copy on this Mac. Then write the box's recipient (above), pull the checkout on the box,
+and take a backup: it must seal.
+
+The old key goes only when no archive needs it. Every later backup must have exited 0 (a failed
+prune exits 3 and leaves an old snapshot), the box must hold no failed set (`ssh soc-host 'ls -d
+~/tier2/*/.*.failed'` finds none), and every archive every snapshot on the drive names in its
+`MANIFEST` must open with the new key alone. A snapshot folder that cannot be read, or has no
+`MANIFEST`, stops the check, because the restore might need it. The drive and identity are the
+backup's own defaults (`TIER2_VOLUME`, `TIER2_IDENTITY` override both). This prints `ALL-PQ` and
+the count, or the first thing that still needs the old key:
+
+```bash
+dest=${TIER2_VOLUME:-/Volumes/MacbookXD}/talonsoclab/tier2 &&
+id=${TIER2_IDENTITY:-$HOME/.config/talon/tier2-identity.txt} && (
+  set -eu; umask 077
+  pq=$(mktemp); trap 'rm -f -- "$pq"' EXIT
+  grep '^AGE-SECRET-KEY-PQ-' "$id" >"$pq"
+  [ "$(wc -l <"$pq")" -eq 1 ]
+  n=0
+  for d in "$dest"/*/*/; do
+    [ -r "$d/MANIFEST" ] || { echo "UNREADABLE OR NO MANIFEST: $d"; exit 1; }
+    while read -r _ f; do
+      age -d -i "$pq" -- "$d/$f" >/dev/null || { echo "NEEDS THE OLD KEY: $d$f"; exit 1; }
+      n=$((n + 1))
+    done <"$d/MANIFEST"
+  done
+  [ "$n" -gt 0 ] && echo "ALL-PQ $n"
+)
+```
+
+While the old key is kept, `age` 1.4 warns that a classic archive "could be decrypted by a
+future quantum computer" each time the backup or the restore opens one. That is expected for the
+snapshots taken before the move, and it stops once they are gone.
+
+Then remove the old key's three lines (its two comments and its `AGE-SECRET-KEY-1` line) from
+`tier2-identity.txt`, check that `age-keygen -y ~/.config/talon/tier2-identity.txt` prints only the
+`age1pq1` line, and replace the password-manager copy again.
+
+### The probe
 
 The probe, its rules, its localfile and the read-only `/srv/tier2` bind ride the manager's config
 mount. Install them the way runbook 06 section 3 installs anything, then:
@@ -103,8 +240,8 @@ tools/tier2-backup.sh
 
 It stops at the first failure:
 
-1. **Mac checks:** both keys are yours, mode 600, and match the box's recipient and the
-   restore's signer. The drive is a real mounted volume with no link on the path and 4 GB free,
+1. **Mac checks:** both keys are yours, mode 600; the box's recipient is one post-quantum
+   `age1pq1` key the identity holds; the seal key matches the restore's signer. The drive is a real mounted volume with no link on the path and 4 GB free,
    rechecked before each write.
 2. **On the box** (`deploy/soc-recon/bin/tier2-snapshot`): it refuses unless every service runs
    and matches the checkout (next section), starts its watchdog, writes the backup hold, stops the
@@ -112,11 +249,12 @@ It stops at the first failure:
    the hold, brings the stack back with a **new** manager container, waits for
    `0-wazuh-init: exited 0`, and checks it again.
 3. **Copy and verify:** `rsync` to `<drive>/talonsoclab/tier2/<project>/<stamp>/`, check
-   `MANIFEST`, and require each of the four archives to fail `tar -tzf` raw and pass
-   `age -d | tar -tzf -`.
+   `MANIFEST`, and require each of the four archives to name exactly one `mlkem768x25519`
+   recipient in its header, fail `tar -tzf` raw, and pass `age -d | tar -tzf -`.
 4. **Restore test and seal:** the archived `ossec.conf`, `rules/custom/` and
    `shared/*/agent.conf` must hash the same as the live manager's. Then `VERIFIED` and
-   `VERIFIED.sig` are written, signed in memory with `~/.config/talon/tier2-sign` over the box's
+   `VERIFIED.sig` are written, after each header is read once more for its one post-quantum
+   recipient, signed in memory with `~/.config/talon/tier2-sign` over the box's
    own hashes.
 5. **Mark and prune:** only now does the box get its marker. The drive keeps three snapshots and
    the box one. A failed delete exits 3.

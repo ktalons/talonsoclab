@@ -45,8 +45,13 @@ HEALTH_WAIT=300
 STAMP_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z$'
 # The hold marker's one line. The stuck-hold probe reads the same 16 bytes.
 HOLD_RE='^hold [0-9]{10}$'
-# Bech32 data characters: lowercase, no 1, b, i or o.
-RECIPIENT_RE='^age1[02-9ac-hj-np-z]{58}$'
+# SECURITY: only a post-quantum recipient (age's hybrid ML-KEM-768 + X25519,
+# age 1.3 or later): an archive is kept for weeks, so it must not open to a
+# future quantum computer. Bech32 data characters are lowercase, no 1, b, i or o.
+# NOTE: the length is checked apart from the pattern, because macOS bash's
+# regex refuses a repeat count over 255.
+RECIPIENT_RE='^age1pq1[02-9ac-hj-np-z]+$'
+RECIPIENT_LEN=1959
 
 say() {
     printf '%s\n' "$*" >&2
@@ -55,6 +60,27 @@ say() {
 die() {
     say "tier2-snapshot: $*"
     exit 1
+}
+
+# recipient_ok <key>: one age post-quantum public key, by shape. A classic
+# X25519 age1 key is refused.
+recipient_ok() {
+    [[ $1 =~ $RECIPIENT_RE ]] && [ "${#1}" -eq "$RECIPIENT_LEN" ]
+}
+
+# load_recipient: reads RECIPIENT once into keys. The value checked here is the
+# value every archive is encrypted to (age -r), so an edit to the file during
+# the run changes nothing.
+load_recipient() {
+    if ! [ -f "$RECIPIENT" ] || [ -L "$RECIPIENT" ]; then
+        die "$RECIPIENT is missing (copy tier2.recipient.example)"
+    fi
+    keys=$(grep -v -e '^#' -e '^[[:space:]]*$' -- "$RECIPIENT") || die "$RECIPIENT has no key"
+    [ "$(printf '%s\n' "$keys" | wc -l)" -eq 1 ] || die "$RECIPIENT must hold exactly one key"
+    recipient_ok "$keys" || die "$RECIPIENT does not hold an age1pq1 post-quantum public key (runbook 09, section 1)"
+    # NOTE: the pattern cannot check the Bech32 checksum; age can, before anything
+    # stops. An age before 1.3 cannot read the key and fails here too.
+    age -r "$keys" </dev/null >/dev/null 2>&1 || die "$RECIPIENT holds no key this age can encrypt to (runbook 09 installs age 1.4.0)"
 }
 
 # Runs one docker step up to three times. Its output goes to LOG, and fd 9 (the
@@ -366,14 +392,7 @@ done
 
 # The recipient is a public key, but a wrong or doubled one would make archives
 # nobody can open, or that someone else can.
-if ! [ -f "$RECIPIENT" ] || [ -L "$RECIPIENT" ]; then
-    die "$RECIPIENT is missing (copy tier2.recipient.example)"
-fi
-keys=$(grep -v -e '^#' -e '^[[:space:]]*$' -- "$RECIPIENT") || die "$RECIPIENT has no key"
-[ "$(printf '%s\n' "$keys" | wc -l)" -eq 1 ] || die "$RECIPIENT must hold exactly one key"
-[[ $keys =~ $RECIPIENT_RE ]] || die "$RECIPIENT does not hold an age1 public key"
-# NOTE: the pattern cannot check the Bech32 checksum; age can, before anything stops.
-age -R "$RECIPIENT" </dev/null >/dev/null 2>&1 || die "$RECIPIENT holds no key age can encrypt to"
+load_recipient
 
 docker compose config -q || die "the compose file does not validate"
 
@@ -657,7 +676,7 @@ for v in "${VOLUMES[@]}"; do
     # image, so nothing is pulled and nothing can change the data.
     docker run --rm --network none --label "tier2.snapshot=$stamp" -v "${project}_$v":/from:ro \
         --entrypoint tar "$image" czf - -C /from "${ex[@]}" . 2>>"$LOG" 9>&- |
-        age -R "$RECIPIENT" >"$f" 2>>"$LOG" 9>&-
+        age -r "$keys" >"$f" 2>>"$LOG" 9>&-
     rcs=("${PIPESTATUS[@]}")
     [ "${rcs[0]}" -eq 0 ] || die "tar failed on ${project}_$v (exit ${rcs[0]})"
     [ "${rcs[1]}" -eq 0 ] || die "age failed on ${project}_$v (exit ${rcs[1]})"
