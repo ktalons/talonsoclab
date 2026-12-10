@@ -99,6 +99,69 @@ runs_readable() {
     [ -d "$RUNS" ] && ! [ -L "$RUNS" ] && [ -r "$RUNS" ] && [ -x "$RUNS" ]
 }
 
+# bind_map: every bind in docker-compose.yml as "<source>|<target>", the source
+# relative to the deploy dir, in short ("- ./src:/dst[:ro]") and long
+# ("source: ./src" then "target: /dst") syntax. Read from the text, not from
+# docker: status must still work when the compose file does not render.
+bind_map() {
+    [ -f docker-compose.yml ] && ! [ -L docker-compose.yml ] || return 1
+    # NOTE: no pattern matches a line that starts with #, so a commented bind is skipped.
+    awk '
+        /^[[:space:]]*-[[:space:]]+\.\// {
+            s = $0; sub(/^[[:space:]]*-[[:space:]]+\.\//, "", s)
+            if (split(s, a, ":") >= 2) print a[1] "|" a[2]
+            src = ""; next
+        }
+        /^[[:space:]]*-?[[:space:]]*source:[[:space:]]+\.\// { src = $NF; sub(/^\.\//, "", src); next }
+        /^[[:space:]]*target:[[:space:]]+/ && src != "" { print src "|" $NF; src = ""; next }
+    ' docker-compose.yml
+}
+
+# changed_binds: what the stack mounts that changed (by ctime) after HOLD was
+# written, and whether the hold stops it. The hold stops only what the init
+# copies from /wazuh-config-mount. Every other bind is read straight from the
+# host on its service's next start, hold or no hold: a cert, either cont-init
+# script, the init itself, an indexer or dashboard config. The compose file and
+# .env count too, since a recreate reads them.
+# NOTE: a git pull replaces a file, and an edit, chmod or touch moves its ctime,
+# so each shows. A change put back before the hold was written does not.
+changed_binds() {
+    local map src dst f n=0
+    if ! map=$(bind_map) || [ -z "$map" ]; then
+        echo "changed since the hold: unknown, cannot read the binds in docker-compose.yml"
+        return
+    fi
+    while IFS='|' read -r src dst; do
+        [ -n "$src" ] || continue
+        if ! [ -e "$src" ] && ! [ -L "$src" ]; then
+            echo "changed since the hold: $src is missing; the next start of its service fails or mounts an empty dir"
+            n=$((n + 1))
+            continue
+        fi
+        # A dir bind outside the config mount is data a service writes, not
+        # config (bin/tier2-snapshot's inputs skip it the same way). The hold's
+        # own dir, state/tier2 at /srv/tier2, is one of these.
+        if [ -d "$src" ] && ! [ -L "$src" ]; then
+            case $dst in /wazuh-config-mount/*) ;; *) continue ;; esac
+        fi
+        while IFS= read -r f; do
+            [ -n "$f" ] || continue
+            n=$((n + 1))
+            case $dst in
+                /wazuh-config-mount/*) echo "changed since the hold: $f, held: installs only after release" ;;
+                *) echo "changed since the hold: $f -> $dst, NOT held: live on the next start of its service" ;;
+            esac
+        done < <(find "$src" -newercc "$HOLD" ! -type d -print 2>/dev/null)
+    done <<<"$map"
+    for f in docker-compose.yml .env; do
+        if [ -e "$f" ] && [ -n "$(find "$f" -maxdepth 0 -newercc "$HOLD" -print 2>/dev/null)" ]; then
+            echo "changed since the hold: $f, read by the next recreate"
+            n=$((n + 1))
+        fi
+    done
+    [ "$n" -gt 0 ] || echo "changed since the hold: nothing the stack mounts"
+}
+
 # *--- Entry Point ---*
 
 [ "$#" -eq 1 ] || usage
@@ -141,6 +204,13 @@ if [ "$1" = status ]; then
         [ -n "$seen" ] || echo "snapshot lock: free, no run has used $RUNS"
     fi
     if [ "$kind" != none ]; then
+        # NOTE: the window starts at the hold's own ctime. A link is not what
+        # bin/tier2-snapshot writes and dates nothing, so it is said, not compared.
+        if [ "$kind" = link ]; then
+            echo "changed since the hold: unknown, $HOLD is a link"
+        else
+            changed_binds
+        fi
         echo "next: review what the checkout changed since the last install (runbook 06, section 3), then"
         echo "  bin/tier2-hold release"
         echo "  docker compose up -d --no-deps --force-recreate --pull never wazuh.manager"

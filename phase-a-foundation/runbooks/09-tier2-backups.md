@@ -313,7 +313,12 @@ bin/tier2-hold status
 ```
 
 `status` prints the hold's time, whether a run or its watchdog holds the lock, and any
-`.pending-restart`. If the stack is not fully back, recover it first (next section). Then review
+`.pending-restart`. Under a hold it also names every file the stack mounts that changed after the
+hold was written, read from the compose file's binds: `held` for a config-mount file, which
+installs only after the release, and `NOT held` for a single-file bind outside it (a cert, either
+cont-init script, the init, an indexer or dashboard config), which the next start of its service
+reads whatever the hold says. A changed `docker-compose.yml` or `.env` is named too. If the
+stack is not fully back, recover it first (next section). Then review
 what the checkout changed since the last install (runbook 06 § 3's loop), revert what should not
 go in, release, and install:
 
@@ -543,15 +548,19 @@ collide and sort in time order.
 - **A probe that never runs raises nothing.** Only the missing daily 100320 shows it.
 - **The marker** is as trustworthy as the login user, whose docker group is root on the box, and
   a `git clean -x` deletes it.
-- **Root on the Mac** can read both keys, forge a seal and decrypt every archive. Guard the Mac
-  account.
+- **Root on the Mac** can read both keys, forge a seal and decrypt every archive. Accepted: root on
+  the Mac can already use the backup's own SSH session to the box, whose login is root there
+  through docker, so it reaches the live volumes anyway. Guard the Mac account.
 - **The seal proves origin, not freshness.** The restore warns when `tier2-sealed.log` has no
   record of the seal or names a newer stamp.
-- **Drive ownership.** Check `mount` shows no `noowners`. To turn ownership on, run
-  `sudo diskutil enableOwnership /Volumes/<drive>`.
-- **The hold** is a gitignored file, so `git clean -x` deletes it and the next start installs. It
-  stops config-mount copies only: a single-file bind changed while it stands (a cert, either
-  cont-init script, the init itself) goes live on the next start.
+- **Drive ownership.** With ownership off, any account on the Mac can delete a snapshot (the seal
+  still catches a replaced one). The backup warns before the box stops anything; to turn it on,
+  run `sudo diskutil enableOwnership /Volumes/<drive>`.
+- **The hold** is a gitignored file, so `git clean -x` deletes it and the next start installs
+  (the same clean deletes the certs, `.env` and `authd.pass`). It stops config-mount copies only:
+  a single-file bind changed while it stands goes live on the next start. `bin/tier2-hold status`
+  names each one before a release, but only by ctime: a change put back before the hold was
+  written does not show.
 - **A touch or chmod on a single-file bind** refuses every backup until its service restarts.
 - **Only single-file binds are compared** for the indexer and dashboard.
 - **One Mac run at a time.** SIGKILL leaves `~/.config/talon/tier2-backup.lock`; `rmdir` clears it.

@@ -363,7 +363,8 @@ blocks. One changed byte outside a block, a removed line or a third block fails 
 bun tools/wazuh-init.ts check             # 0 findings, or one line per finding
 bun tools/wazuh-init.ts stock             # the rebuilt stock text, to diff against a new image's
 bun test tools/wazuh-init.test.ts         # the check's plants, and both scripts run in a sandbox
-bun test tools/tier2-hold-scripts.test.ts # the hold in tier2-snapshot and tier2-hold, docker stubbed
+bun test tools/tier2-hold-scripts.test.ts # the hold in tier2-snapshot and tier2-hold, docker stubbed; status names binds changed under a hold
+bun test tools/tier2-drive.test.ts        # the Mac backup warns when the drive has ownership off, diskutil stubbed
 bun test tools/tier2-hold-probe.test.ts   # the hold probe on planted markers, graded by rules 100322 and 100323
 bun test tools/tier2-pq.test.ts           # post-quantum recipients: box and Mac checks, the Seal run, runbook 09 § 1 blocks run as written
 ```

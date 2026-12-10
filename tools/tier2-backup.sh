@@ -82,6 +82,21 @@ on_drive() {
     done
 }
 
+# owners_state <volume>: Enabled, Disabled or unknown, as diskutil reports the
+# volume's ownership. A drive mounted with ownership off (noowners) shows every
+# file as the viewer's and enforces no mode, so any account on this Mac can
+# delete or replace a snapshot. The seal and the box's pin still catch a
+# replaced one; a deleted one only shows as a missing backup. So this warns, it
+# does not refuse: a backup on such a drive is still sound.
+owners_state() {
+    local o
+    o=$(diskutil info "$1" 2>/dev/null | awk -F': *' '$1 ~ /^ *Owners$/ { print $2; exit }')
+    case $o in
+        Enabled | Disabled) echo "$o" ;;
+        *) echo unknown ;;
+    esac
+}
+
 # SECURITY: pq_only <archive>: age's header names exactly one recipient stanza,
 # the post-quantum hybrid (mlkem768x25519). The box chose the recipient, so this
 # reads the bytes it wrote instead of trusting its check. A real header is four
@@ -154,6 +169,11 @@ box_key_ok "$rcpt" "$pub" ||
     die "the box's tier2.recipient must be one post-quantum key that $IDENTITY can open (runbook 09, section 1)"
 
 on_drive "$VOLUME/talonsoclab" "$DEST"
+case $(owners_state "$VOLUME") in
+    Enabled) ;;
+    Disabled) say "WARN: $VOLUME has ownership off, so any account on this Mac can delete or replace a snapshot; turn it on with: sudo diskutil enableOwnership $VOLUME" ;;
+    *) say "WARN: cannot read whether $VOLUME has ownership on (diskutil info $VOLUME)" ;;
+esac
 free=$(df -Pk "$VOLUME" | awk 'NR == 2 { print $4 }')
 [ "${free:-0}" -ge "$MIN_FREE_KB" ] || die "less than 4 GB free on $VOLUME"
 

@@ -589,6 +589,144 @@ describe("tier2-hold release looks in every runs dir, whatever the compose file 
   });
 });
 
+// *--- Tests: what changed while the hold stood ---*
+
+// Known gap in runbook 09 (Kyle, 2026-12-09): the hold stops only the init's copy from
+// /wazuh-config-mount, so a single-file bind changed while it stands goes live on the
+// next start. status now names each change and whether the hold stops it.
+describe("tier2-hold status names what changed since the hold", () => {
+  const COMPOSE = (missing: boolean) => `services:
+  wazuh.indexer:
+    volumes:
+      - ./certs/a.pem:/usr/share/x/a.pem
+      - ./data:/var/data
+  wazuh.manager:
+    volumes:
+      # - ./commented:/nowhere
+      - wazuh_etc:/var/ossec/etc
+      - type: bind
+        source: ./init/0-wazuh-init
+        target: /etc/cont-init.d/0-wazuh-init
+        read_only: true
+      - ./rules:/wazuh-config-mount/etc/rules/custom:ro
+      - ./ossec.conf:/wazuh-config-mount/etc/ossec.conf
+      - type: bind
+        source: ./state/tier2
+        target: /srv/tier2
+${missing ? "      - type: bind\n        source: ./init/gone\n        target: /etc/cont-init.d/9-gone\n" : ""}`;
+
+  /** A held deploy dir: every bind source made, then the hold, then `after` changes things. */
+  const held = (after: (w: string) => void, opts: { missing?: boolean; link?: boolean } = {}) => {
+    const b = box(false);
+    for (const d of ["certs", "data", "init", "rules", "bin"]) mkdirSync(join(b.w, d), { recursive: true });
+    for (const f of ["certs/a.pem", "data/log.json", "init/0-wazuh-init", "rules/r.xml", "ossec.conf"]) writeFileSync(join(b.w, f), "old\n");
+    writeFileSync(join(b.w, "docker-compose.yml"), COMPOSE(opts.missing ?? false));
+    Bun.sleepSync(30);
+    if (opts.link) symlinkSync("elsewhere", b.hold);
+    else writeFileSync(b.hold, "hold 1764000000\n");
+    Bun.sleepSync(30);
+    after(b.w);
+    writeFileSync(join(b.w, "bin/tier2-hold"), HOLD_TOOL);
+    const r = Bun.spawnSync([BASH, join(b.w, "bin/tier2-hold"), "status"], { env: { HOME: join(b.w, "home"), LC_ALL: "C" } });
+    return { code: r.exitCode, out: r.stdout.toString() + r.stderr.toString() };
+  };
+
+  test("bind_map reads every bind in the real compose file, short and long syntax", () => {
+    const compose = readFileSync(resolve(ROOT, "deploy/soc-recon/docker-compose.yml"), "utf8");
+    const r = Bun.spawnSync([BASH, "-c", `${fn(HOLD_TOOL, "bind_map")}\nbind_map`], { cwd: resolve(ROOT, "deploy/soc-recon") });
+    const map = r.stdout.toString().trim().split("\n");
+    // An independent count: every uncommented "- ./" and "source: ./" line is one bind.
+    const lines = compose.split("\n").filter((l) => !/^\s*#/.test(l));
+    const want = lines.filter((l) => /^\s*-\s+\.\//.test(l) || /^\s*source:\s+\.\//.test(l)).length;
+    expect(r.exitCode).toBe(0);
+    expect(map.length).toBe(want);
+    for (const m of map) expect(m).toMatch(/^[^|/][^|]*\|\/[^|]+$/);
+    expect(map).toContain("wazuh/cont-init/0-wazuh-init|/etc/cont-init.d/0-wazuh-init");
+    expect(map).toContain("wazuh/cont-init/1-config-filebeat|/etc/cont-init.d/1-config-filebeat");
+    expect(map).toContain("config/wazuh_cluster/wazuh_manager.conf|/wazuh-config-mount/etc/ossec.conf");
+    expect(map).toContain("state/tier2|/srv/tier2");
+  });
+
+  test("nothing changed: said, and status still exits 3 on the hold", () => {
+    const r = held(() => {});
+    expect(r.code).toBe(3);
+    expect(r.out).toContain("changed since the hold: nothing the stack mounts\n");
+  });
+
+  test("a single-file bind outside the config mount is named as live on the next start", () => {
+    const r = held((w) => writeFileSync(join(w, "init/0-wazuh-init"), "new\n"));
+    expect(r.out).toContain("changed since the hold: init/0-wazuh-init -> /etc/cont-init.d/0-wazuh-init, NOT held: live on the next start of its service\n");
+  });
+
+  test("a cert replaced by rename, as git pull does, is named too", () => {
+    const r = held((w) => {
+      writeFileSync(join(w, "certs/a.pem.tmp"), "new\n");
+      Bun.spawnSync(["mv", join(w, "certs/a.pem.tmp"), join(w, "certs/a.pem")]);
+    });
+    expect(r.out).toContain("certs/a.pem -> /usr/share/x/a.pem, NOT held");
+  });
+
+  test("a chmod alone counts: it moves the ctime", () => {
+    const r = held((w) => chmodSync(join(w, "certs/a.pem"), 0o600));
+    expect(r.out).toContain("certs/a.pem -> /usr/share/x/a.pem, NOT held");
+  });
+
+  test("config-mount files, single or in a dir bind, are named as held", () => {
+    const r = held((w) => {
+      writeFileSync(join(w, "ossec.conf"), "new\n");
+      writeFileSync(join(w, "rules/added.xml"), "new\n");
+    });
+    expect(r.out).toContain("changed since the hold: ossec.conf, held: installs only after release\n");
+    expect(r.out).toContain("changed since the hold: rules/added.xml, held: installs only after release\n");
+    expect(r.out).not.toContain("NOT held");
+  });
+
+  test("a data dir bind outside the config mount, the hold's own dir and named volumes are not listed", () => {
+    const r = held((w) => {
+      writeFileSync(join(w, "data/log.json"), "new\n");
+      writeFileSync(join(w, "state/tier2/last-backup"), "new\n");
+    });
+    expect(r.out).toContain("changed since the hold: nothing the stack mounts\n");
+  });
+
+  test("a change made before the hold is not listed", () => {
+    const r = held(() => {});
+    expect(r.out).not.toContain("init/0-wazuh-init");
+    expect(r.out).not.toContain("certs/a.pem");
+  });
+
+  test("the compose file changed is named as read by the next recreate", () => {
+    const r = held((w) => writeFileSync(join(w, "docker-compose.yml"), `${readFileSync(join(w, "docker-compose.yml"), "utf8")}\n`));
+    expect(r.out).toContain("changed since the hold: docker-compose.yml, read by the next recreate\n");
+  });
+
+  test("a bind source that is gone is named", () => {
+    const r = held(() => {}, { missing: true });
+    expect(r.out).toContain("changed since the hold: init/gone is missing");
+  });
+
+  test("a hold that is a link dates nothing: unknown", () => {
+    const r = held(() => {}, { link: true });
+    expect(r.out).toContain("changed since the hold: unknown, state/tier2/HOLD is a link\n");
+  });
+
+  test("no compose file: unknown, and status still answers", () => {
+    const r = held((w) => rmSync(join(w, "docker-compose.yml")));
+    expect(r.code).toBe(3);
+    expect(r.out).toContain("changed since the hold: unknown, cannot read the binds in docker-compose.yml\n");
+  });
+
+  test("no hold: nothing about changes is printed", () => {
+    const b = box(false);
+    writeFileSync(join(b.w, "docker-compose.yml"), COMPOSE(false));
+    mkdirSync(join(b.w, "bin"), { recursive: true });
+    writeFileSync(join(b.w, "bin/tier2-hold"), HOLD_TOOL);
+    const r = Bun.spawnSync([BASH, join(b.w, "bin/tier2-hold"), "status"], { env: { HOME: join(b.w, "home"), LC_ALL: "C" } });
+    expect(r.exitCode).toBe(0);
+    expect(r.stdout.toString()).not.toContain("changed since the hold");
+  });
+});
+
 // *--- Tests: the order of the steps in each script ---*
 
 // The parts that need the whole script on the box (docker, flock, a real stack) are drilled
