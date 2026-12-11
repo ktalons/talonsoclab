@@ -4,7 +4,8 @@ A small Windows domain, weak on purpose, built by hand on the lab's Hyper-V host
 
 The plan is a domain controller with a certificate authority, a member server, a workstation
 and a Kali attacker on one internal virtual switch. The switch is fenced, and the fence is
-tested from every side before anything weak joins. So far the range holds the attacker.
+tested from every side before anything weak joins. So far the range holds the attacker, a
+domain controller with its certificate authority, and a member server joined to the domain.
 
 ## Runbooks
 
@@ -16,8 +17,10 @@ Each runbook is run by hand first, one section at a time, and records what it sh
 | [01](runbooks/01-switch-and-fence.md) | The range switch and its fence, tested from the range and from the home LAN | ✅ |
 | [02](runbooks/02-attacker-vm.md) | The attacker VM: Kali from the prebuilt Hyper-V image | ✅ |
 | [03](runbooks/03-domain-controller.md) | The domain controller: fenced before first start, installed, patched once, promoted, way out closed | ✅ |
+| [04](runbooks/04-certificate-authority.md) | The certificate authority: an enterprise CA on the DC, its defaults read back, LDAP over TLS on | ✅ |
+| [05](runbooks/05-member-server.md) | The member server: Server Core, fenced, patched once, way out closed, joined to the domain | ✅ |
 
-The certificate authority is next.
+The workstation and the weaknesses planted on purpose come next.
 
 ## Investigation scenarios
 

@@ -19,6 +19,14 @@
           "updates": ["KB5072725", "KB5131079", "KB5127690", "KB5131080"],
           "patched_and_frozen": "2026-12-06",
           "evaluation_ends": "2027-06-04"
+        },
+        {
+          "vm": "SRV01",
+          "edition": "Windows Server 2025 Standard Evaluation (Server Core)",
+          "installed_build": "26100.34029",
+          "updates": ["KB5072725", "KB5134634", "KB5137282", "KB5134635"],
+          "patched_and_frozen": "2026-12-10",
+          "evaluation_ends": "2027-06-07"
         }
       ]
     },

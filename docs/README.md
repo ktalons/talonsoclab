@@ -38,6 +38,8 @@ Every page in TalonSocLab, by phase, and what it covers.
 | [01 Range switch and fence](../phase-c-active-directory/runbooks/01-switch-and-fence.md) | An internal switch with NAT, fenced per VM and tested from every side |
 | [02 Attacker VM](../phase-c-active-directory/runbooks/02-attacker-vm.md) | Kali from the prebuilt Hyper-V image, by wizard and by cmdlet |
 | [03 Domain controller](../phase-c-active-directory/runbooks/03-domain-controller.md) | From an empty VM to a promoted DC, fenced first and closed before any weakness |
+| [04 Certificate authority](../phase-c-active-directory/runbooks/04-certificate-authority.md) | An enterprise CA on the DC, what Windows chose with nothing named, and LDAP over TLS |
+| [05 Member server](../phase-c-active-directory/runbooks/05-member-server.md) | Server Core from the same pin, fenced, closed and joined, with the CA checked from the member |
 | [Chain two investigation plan](../phase-c-active-directory/chain-two-evidence-plan.md) | AD CS, machine-speed replay and the evidence needed to reconstruct it |
 
 ## Phase D: Honeynet and threat intelligence
