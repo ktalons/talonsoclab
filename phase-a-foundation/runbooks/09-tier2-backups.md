@@ -189,7 +189,7 @@ backup's own defaults (`TIER2_VOLUME`, `TIER2_IDENTITY` override both). This pri
 the count, or the first thing that still needs the old key:
 
 ```bash
-dest=${TIER2_VOLUME:-/Volumes/MacbookXD}/talonsoclab/tier2 &&
+dest=${TIER2_VOLUME:-$(head -n 1 ~/.config/talon/tier2-volume)}/talonsoclab/tier2 &&
 id=${TIER2_IDENTITY:-$HOME/.config/talon/tier2-identity.txt} && (
   set -eu; umask 077
   pq=$(mktemp); trap 'rm -f -- "$pq"' EXIT
@@ -229,7 +229,10 @@ Want `root:root 755`, then `STALE tier2=none` until the first backup verifies.
 
 ## 2. Take a backup — [MAC]
 
-The drive must be mounted at `/Volumes/<drive>`; the script's `VOLUME` names it. The box is
+The drive must be mounted at `/Volumes/<drive>`. The script reads that path from `TIER2_VOLUME`,
+or from the first line of `~/.config/talon/tier2-volume`, which you write once with
+`printf '%s\n' '/Volumes/<drive>' >~/.config/talon/tier2-volume`; with neither, it stops before
+it touches the box. The drive's name is the workstation's own detail and stays out of the repo. The box is
 reached through the ssh alias `soc-host`: add a `Host soc-host` entry to `~/.ssh/config`, or
 export `TIER2_BOX=<your alias>` before running either script. Then:
 

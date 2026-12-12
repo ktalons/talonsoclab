@@ -5,7 +5,7 @@
 # *Description: Takes, copies and verifies a Tier 2 backup, then marks it.*
 # ******************************************************************************
 # Run on the Mac (runbook 09). It runs tier2-snapshot on the box, copies the
-# encrypted archives to MacbookXD, proves each one decrypts and lists, compares
+# encrypted archives to the backup drive, proves each one decrypts and lists, compares
 # the backed-up config with the live manager's, and only then writes the marker
 # the SIEM watches (rules 100320 and 100321). Plaintext exists only in pipes.
 # Before it promotes a copy, it signs what it verified (the seal), which
@@ -23,7 +23,10 @@ umask 077
 BOX=${TIER2_BOX:-soc-host}
 # The deploy dir on the box, relative to the login user's home.
 REMOTE=${TIER2_REMOTE:-talonsoclab/deploy/soc-recon}
-VOLUME=${TIER2_VOLUME:-/Volumes/MacbookXD}
+# The drive's mount point is this Mac's own detail and stays out of the repo:
+# TIER2_VOLUME, else the first line of the volume file (runbook 09, section 2).
+VOLFILE=${TIER2_VOLFILE:-$HOME/.config/talon/tier2-volume}
+VOLUME=${TIER2_VOLUME:-$(head -n 1 "$VOLFILE" 2>/dev/null)}
 DEST=$VOLUME/talonsoclab/tier2
 IDENTITY=${TIER2_IDENTITY:-$HOME/.config/talon/tier2-identity.txt}
 SIGNKEY=${TIER2_SIGNKEY:-$HOME/.config/talon/tier2-sign}
@@ -33,7 +36,7 @@ SIGNERS=${TIER2_SIGNERS:-$HOME/.config/talon/tier2-allowed-signers}
 SEALLOG=${TIER2_SEALLOG:-$HOME/.config/talon/tier2-sealed.log}
 LOCK=$HOME/.config/talon/tier2-backup.lock
 
-# MacbookXD keeps the newest three verified snapshots (PHOENIX, Tier 2).
+# The drive keeps the newest three verified snapshots (PHOENIX, Tier 2).
 KEEP=3
 MIN_FREE_KB=$((4 * 1024 * 1024))
 
@@ -130,6 +133,11 @@ box_key_ok() {
 for c in age age-keygen rsync ssh ssh-keygen shasum tar stat df; do
     command -v "$c" >/dev/null || die "$c is not installed"
 done
+
+case $VOLUME in
+    /?*) ;;
+    *) die "no backup drive named: put its mount point, /Volumes/<drive>, in $VOLFILE or set TIER2_VOLUME (runbook 09, section 2)" ;;
+esac
 
 if ! [ -f "$IDENTITY" ] || [ -L "$IDENTITY" ]; then
     die "no identity at $IDENTITY (runbook 09, Setup)"

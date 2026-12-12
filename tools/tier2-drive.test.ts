@@ -45,8 +45,8 @@ function preflight(info: string | null): { out: string; code: number } {
   return { out: r.stdout.toString() + r.stderr.toString(), code: r.exitCode };
 }
 
-// A real `diskutil info` excerpt, as this Mac printed it for MacbookXD on 2026-12-09.
-const INFO = (owners: string) => `   Volume Name:               MacbookXD
+// A real `diskutil info` excerpt, as this Mac printed it for the backup drive on 2026-12-09, the name replaced.
+const INFO = (owners: string) => `   Volume Name:               BackupDrive
    Mounted:                   Yes
    Owners:                    ${owners}
    Encrypted:                 No`;
@@ -69,7 +69,7 @@ describe("tier2-backup.sh: drive ownership", () => {
   });
 
   test("diskutil fails or prints no Owners line: said as unknown, never as on", () => {
-    for (const info of [null, "   Volume Name:               MacbookXD", INFO("Maybe")]) {
+    for (const info of [null, "   Volume Name:               BackupDrive", INFO("Maybe")]) {
       const r = preflight(info);
       expect(r.out).toContain("WARN: cannot read whether /Volumes/Drive has ownership on");
       expect(r.out).toContain("REACHED");
@@ -90,5 +90,59 @@ describe("tier2-backup.sh: drive ownership", () => {
     const check = at('case $(owners_state "$VOLUME") in');
     expect(at('on_drive "$VOLUME/talonsoclab" "$DEST"')).toBeLessThan(check);
     expect(check).toBeLessThan(at("running tier2-snapshot on"));
+  });
+});
+
+// The drive's name is this Mac's own detail (Kyle, 2026-12-12): no tracked file carries it.
+describe("tier2-backup.sh: where the drive's mount point comes from", () => {
+  /** The script's two volume lines and its preflight check, run with `env` and nothing else. */
+  function volume(env: Record<string, string>): { out: string; code: number } {
+    const line = (prefix: string) => {
+      const l = BACKUP.split("\n").find((x) => x.startsWith(prefix));
+      if (!l) throw new Error(`no line starting ${prefix}`);
+      return l;
+    };
+    const start = BACKUP.indexOf("case $VOLUME in");
+    const end = BACKUP.indexOf("esac", start) + 4;
+    if (start < 0) throw new Error("the preflight does not check VOLUME");
+    const script = ['die() { printf "DIED %s\\n" "$*"; exit 1; }', line("VOLFILE="), line("VOLUME="), BACKUP.slice(start, end), 'printf "VOLUME=%s\\n" "$VOLUME"'].join("\n");
+    const r = Bun.spawnSync([BASH, "-c", script], { env: { PATH: "/usr/bin:/bin", HOME: "/nonexistent", ...env } });
+    return { out: r.stdout.toString() + r.stderr.toString(), code: r.exitCode };
+  }
+  const tmp = (text: string) => {
+    const p = `${process.env.TMPDIR ?? "/tmp"}/tier2-volume-${process.pid}-${Math.random().toString(36).slice(2)}`;
+    Bun.spawnSync(["/bin/sh", "-c", 'printf "%s" "$1" > "$2"', "sh", text, p]);
+    return p;
+  };
+
+  test("TIER2_VOLUME wins over the volume file", () => {
+    const r = volume({ TIER2_VOLUME: "/Volumes/FromEnv", TIER2_VOLFILE: tmp("/Volumes/FromFile\n") });
+    expect(r.out).toBe("VOLUME=/Volumes/FromEnv\n");
+  });
+
+  test("with no TIER2_VOLUME, the first line of the volume file names the drive", () => {
+    const r = volume({ TIER2_VOLFILE: tmp("/Volumes/FromFile\n/Volumes/SecondLine\n") });
+    expect(r.out).toBe("VOLUME=/Volumes/FromFile\n");
+  });
+
+  test("with neither, or a path that is not absolute, the run stops and names the file", () => {
+    for (const env of [{}, { TIER2_VOLFILE: tmp("") }, { TIER2_VOLFILE: tmp("relative/path\n") }, { TIER2_VOLUME: "Drive" }]) {
+      const r = volume(env);
+      expect(r.code).toBe(1);
+      expect(r.out).toContain("DIED no backup drive named");
+      expect(r.out).toContain("tier2-volume");
+      expect(r.out).not.toContain("VOLUME=");
+    }
+  });
+
+  test("the check runs before anything reaches the box", () => {
+    const check = BACKUP.indexOf("case $VOLUME in");
+    expect(check).toBeGreaterThan(0);
+    expect(check).toBeLessThan(BACKUP.indexOf('ssh -o BatchMode=yes "$BOX"'));
+  });
+
+  test("neither the script nor runbook 09 names a real volume", () => {
+    const runbook = readFileSync(resolve(ROOT, "phase-a-foundation/runbooks/09-tier2-backups.md"), "utf8");
+    for (const text of [BACKUP, runbook]) expect(text).not.toMatch(/\/Volumes\/[A-Za-z0-9]/);
   });
 });
