@@ -153,5 +153,8 @@ the first Tier 2 backup (§ 5). Done so far:
 
 - [x] 4.14.9, 2026-10-22: `HELD=file`, `dir` and `compose` 9/9 each on scratch; the image's
       three cont-init scripts are byte-identical to 4.14.6's ([runbook 10](10-wazuh-inplace-upgrade.md) § 1)
+- [x] 4.14.11, 2026-12-17: `HELD=file`, `dir` and `compose` 13/13 each on scratch; the image's
+      three cont-init scripts are byte-identical to 4.14.9's. The scratch recipient must be an
+      `age1pq1` key, like the real one ([runbook 09](09-tier2-backups.md), section 1)
 
 Next: [`03-windows-ssh-access.md`](03-windows-ssh-access.md).

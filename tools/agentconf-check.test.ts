@@ -674,7 +674,8 @@ describe("offline receipt check", () => {
   test("an image change in the compose file fails", () => {
     const root = verified();
     const compose = readFileSync(join(root, COMPOSE), "utf8");
-    const bumped = compose.replace("wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.9}", "wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.10}");
+    // Whatever the tree pins, move it, so a version bump does not break this case.
+    const bumped = compose.replace(/wazuh\/wazuh-manager:\$\{WAZUH_VERSION:-[0-9.]+\}/, "wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.10}");
     expect(bumped).not.toBe(compose);
     writeFileSync(join(root, COMPOSE), bumped);
     const p = compareReceipt(readWorkingTree(root));

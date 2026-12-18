@@ -5,7 +5,7 @@
 name: b1test
 services:
   wazuh.manager:
-    image: wazuh/wazuh-manager:4.14.9
+    image: wazuh/wazuh-manager:4.14.11
     hostname: b1test
     mem_limit: 1500m
     network_mode: none

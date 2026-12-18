@@ -57,6 +57,9 @@ const ROOT = resolve(import.meta.dir, "..");
 const CASES = resolve(ROOT, "tools/fixtures/logtest/cases");
 const FIX_RULES = resolve(ROOT, "tools/fixtures/logtest/rules");
 const KIT = readFileSync(resolve(ROOT, "tools/logtest/compose.yml"), "utf8");
+// The tag the kit pins today, so a version bump does not break the cases that read KIT.
+const KIT_TAG = /\n    image: wazuh\/wazuh-manager:([0-9.]+)\n/.exec(KIT)![1];
+const KIT_TAG_RE = KIT_TAG.replaceAll(".", "\\.");
 const LIVE = readFileSync(resolve(ROOT, "deploy/soc-recon/docker-compose.yml"), "utf8");
 const RULES = new Map(
   parseRules(readFileSync(resolve(ROOT, "tools/fixtures/logtest/rules/selftest.xml"), "utf8"), "selftest.xml").map((r) => [r.id, r]),
@@ -520,7 +523,7 @@ describe("scratch kit", () => {
     ];
     for (const live of decoys) {
       expect(managerImage(live)).toBe("4.15.0");
-      expect(() => kitImage(KIT, live)).toThrow(/compose\.yml is on 4\.14\.9, not the live compose default 4\.15\.0$/);
+      expect(() => kitImage(KIT, live)).toThrow(new RegExp(`compose\\.yml is on ${KIT_TAG_RE}, not the live compose default 4\\.15\\.0$`));
     }
   });
 
@@ -787,12 +790,12 @@ describe("scratch kit", () => {
   // Image-shaped text in another value names nothing, and the kit's key must be a literal
   // tag: the box's environment would fill a ${NAME:-tag}.
   test("the kit's image key is the image it runs, as a literal tag", () => {
-    const swapped = edit("    image: wazuh/wazuh-manager:4.14.9\n    hostname: b1test\n", "    hostname: >-\n      image: wazuh/wazuh-manager:4.14.9\n    image: busybox:latest\n");
+    const swapped = edit(`    image: wazuh/wazuh-manager:${KIT_TAG}\n    hostname: b1test\n`, "    hostname: >-\n      image: wazuh/wazuh-manager:4.14.9\n    image: busybox:latest\n");
     expect(() => managerImage(swapped)).toThrow(/wazuh\.manager image "busybox:latest" is not wazuh\/wazuh-manager:<tag>/);
     expect(() => checkKit(swapped)).toThrow(/^tools\/logtest\/compose\.yml: wazuh\.manager image "busybox:latest" is not/);
-    const interpolated = edit("    image: wazuh/wazuh-manager:4.14.9\n", "    image: wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.9}\n");
-    expect(managerImage(interpolated)).toBe("4.14.9");
-    expect(() => checkKit(interpolated)).toThrow(/compose\.yml image wazuh\/wazuh-manager:\$\{WAZUH_VERSION:-4\.14\.9\} is not wazuh\/wazuh-manager:4\.14\.9$/);
+    const interpolated = edit(`    image: wazuh/wazuh-manager:${KIT_TAG}\n`, `    image: wazuh/wazuh-manager:\${WAZUH_VERSION:-${KIT_TAG}}\n`);
+    expect(managerImage(interpolated)).toBe(KIT_TAG);
+    expect(() => checkKit(interpolated)).toThrow(new RegExp(`compose\\.yml image wazuh/wazuh-manager:\\$\\{WAZUH_VERSION:-${KIT_TAG_RE}\\} is not wazuh/wazuh-manager:${KIT_TAG_RE}$`));
   });
 });
 

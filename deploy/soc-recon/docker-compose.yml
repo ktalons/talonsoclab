@@ -22,7 +22,7 @@ name: soc-recon
 services:
   # ─────────────────────── Wazuh SOC stack (always-on) ───────────────────────
   wazuh.indexer:
-    image: wazuh/wazuh-indexer:${WAZUH_VERSION:-4.14.9}
+    image: wazuh/wazuh-indexer:${WAZUH_VERSION:-4.14.11}
     hostname: wazuh.indexer
     restart: unless-stopped
     # SECURITY: each service runs under its own copy of Docker's default AppArmor profile
@@ -79,7 +79,7 @@ services:
     networks: [soc]
 
   wazuh.manager:
-    image: wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.9}
+    image: wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.11}
     hostname: wazuh.manager
     restart: unless-stopped
     # Its own AppArmor profile; see wazuh.indexer.
@@ -199,7 +199,7 @@ services:
     networks: [soc]
 
   wazuh.dashboard:
-    image: wazuh/wazuh-dashboard:${WAZUH_VERSION:-4.14.9}
+    image: wazuh/wazuh-dashboard:${WAZUH_VERSION:-4.14.11}
     hostname: wazuh.dashboard
     restart: unless-stopped
     # Its own AppArmor profile; see wazuh.indexer.

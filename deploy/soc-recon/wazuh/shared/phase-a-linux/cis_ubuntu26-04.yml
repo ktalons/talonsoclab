@@ -1,12 +1,15 @@
 # ─────────────────────────────────────────────────────────────────────────────
 # DERIVED FILE — do not hand-edit. Regenerate with the documented transform.
 #
-# Source:  /var/ossec/ruleset/sca/cis_ubuntu24-04.yml  (Wazuh 4.14.9, GPLv2,
+# Source:  /var/ossec/ruleset/sca/cis_ubuntu24-04.yml  (Wazuh 4.14.11, GPLv2,
 #          Copyright (C) 2024 Wazuh Inc. — original header retained below)
 # Derived: 2026-08-09 for TalonSocLab, ISC-25.1, from 4.14.6
 # Re-derived: 2026-10-22 from 4.14.9 (S0.6). Upstream's only change: five c:
 #          checks (pwquality.conf.d, journal-upload.conf.d) now run under
-#          sh -c, so their *.conf globs expand. Re-derive on every image upgrade.
+#          sh -c, so their *.conf globs expand.
+# Re-derived: 2026-12-17 from 4.14.11. Upstream's only change: check 7.1.10
+#          (opasswd) also accepts modes 400 and 200, and no longer fails when
+#          opasswd.old is absent. Re-derive on every image upgrade.
 #
 # WHY: Wazuh 4.14.6 to 4.14.9 ship CIS SCA policies for Ubuntu 14.04 through 24.04. Each
 # is gated by a `requirements` block that greps /etc/os-release for its own
@@ -53,6 +56,7 @@
 # times, where a 4.x agent expects `title:`. Dropping it into this 4.14.6 agent
 # is therefore not a safe substitution. Still absent on 2026-10-22: the 4.14.9
 # manager image and the wazuh-agent 4.14.9-1 deb both stop at cis_ubuntu24-04.
+# Still absent on 2026-12-17 from the 4.14.11 manager image.
 #
 # SWAP TRIGGER: when this lab runs a Wazuh release that ships
 # ruleset/sca/ubuntu/cis_ubuntu26-04.yml, delete this file AND the <sca>
@@ -6601,8 +6605,8 @@ checks:
       - soc_2: ["CC5.2", "CC6.1"]
     condition: all
     rules:
-      - 'c:stat -c "%a %U %G" /etc/security/opasswd -> r:^600\s+root\s+root$'
-      - 'c:stat -c "%a %U %G" /etc/security/opasswd.old -> r:^600\s+root\s+root$'
+      - 'c:stat -c "%a %U %G" /etc/security/opasswd -> r:^600\s+root\s+root$|^400\s+root\s+root$|^200\s+root\s+root$'
+      - 'not c:stat -c "%a %U %G" /etc/security/opasswd.old -> r:^\d+\s && !r:^600\s+root\s+root$|^400\s+root\s+root$|^200\s+root\s+root$'
 
   # 7.1.11 Ensure world writable files and directories are secured. (Automated) - Not Implemented
   # 7.1.12 Ensure no files or directories without an owner and a group exist. (Automated) - Not Implemented

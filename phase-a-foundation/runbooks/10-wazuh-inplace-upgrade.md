@@ -271,4 +271,20 @@ Run 2026-10-23, 4.14.6 to 4.14.9, commit `5774dc4`:
 - [x] Tier 2 backup on the new version sealed (`2026-10-23T190251Z`)
 - [x] No `down -v` was run
 
+Run 2026-12-17, 4.14.9 to 4.14.11 (the CVE fixes in 4.14.10 and 4.14.11):
+
+- [x] Upstream `single-node/` diffed: only the image tags and the cert generator changed; no merge
+- [x] Image-dependent files re-checked: the three cont-init scripts byte-identical to 4.14.9's,
+      held path on scratch 13/13 per mode (runbook 02 § 5), the derived CIS policy re-derived
+      (one upstream check changed)
+- [x] Tier 2 backup on the old version sealed before the switch (`2026-12-18T042732Z`)
+- [x] All three services report 4.14.11; init `exited 0`; ten daemons; health yellow
+- [x] The `2026.12.14` index has the same doc count before and after (2,188)
+- [x] Logtest: the real Ethertype line still hits 100200 at level 0
+- [x] Agents 001 to 003 on 4.14.11, Active, with documents after the upgrade
+- [x] `wazuh-agent` held again on the Ubuntu host: the upgrade dropped the hold, as in § 5
+- [x] The dashboard renders all four sources after login
+- [x] Tier 2 backup on the new version sealed (`2026-12-18T051041Z`)
+- [x] No `down -v` was run
+
 Next: Phase B.
