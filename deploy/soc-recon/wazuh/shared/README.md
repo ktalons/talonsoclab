@@ -37,8 +37,12 @@ configured and does nothing.
 for g in phase-a-linux phase-a-macos phase-a-windows phase-c-windows; do
   docker compose exec wazuh.manager chown -R wazuh:wazuh "/var/ossec/etc/shared/$g"
   docker compose exec wazuh.manager chmod 770 "/var/ossec/etc/shared/$g"
+  docker compose exec wazuh.manager touch "/var/ossec/etc/shared/$g/agent.conf"
 done
 ```
+
+The `touch` is what makes the manager try again. It builds a new group's `merged.mg` once, at
+start, and after that only when a file in the folder changes its time.
 
 One-time per group and volume lifetime, not per boot — an existing directory's ownership is left alone.
 
