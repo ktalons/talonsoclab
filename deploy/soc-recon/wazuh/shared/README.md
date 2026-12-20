@@ -15,6 +15,7 @@ survive `docker compose down -v` — same failure class as the ISM policy
 | `phase-a-windows` | Windows endpoints. Adds the Sysmon eventchannel collector on top of the agent's default Security/System/Application channels, and one registry ignore for the keys under Volume Shadow Copy's `Services\VSS\Diag`, which change on every shadow copy and made most of the registry alerts. |
 | `phase-a-linux` | Linux endpoints. Adds `/var/log/audit/audit.log`; the default config collects syslog and auth.log but not audit. Rules in [`../audit/`](../audit/). Also tails Suricata's `/var/log/suricata/eve.json` (only the SOC host has it) and ships `cis_ubuntu26-04.yml`, the CIS SCA policy adapted to Ubuntu 26.04. |
 | `phase-a-macos` | macOS endpoints. Adds a filtered unified-log collector. The default `/var/log/system.log` carries almost nothing on modern macOS. |
+| `phase-c-windows` | The Phase C range's Windows VMs. Adds the Sysmon and Defender collectors on top of the agent's default Security/System/Application channels. It leaves out the Volume Shadow Copy registry ignore of `phase-a-windows`: an attacker can copy a domain controller's password database through a shadow copy, so that noise is measured on the range before any of it is hidden. |
 
 ## How it reaches an agent
 
@@ -33,19 +34,19 @@ The entrypoint creates a new group directory as `root:root 755`, but `wazuh-remo
 configured and does nothing.
 
 ```bash
-for g in phase-a-linux phase-a-macos phase-a-windows; do
+for g in phase-a-linux phase-a-macos phase-a-windows phase-c-windows; do
   docker compose exec wazuh.manager chown -R wazuh:wazuh "/var/ossec/etc/shared/$g"
   docker compose exec wazuh.manager chmod 770 "/var/ossec/etc/shared/$g"
 done
 ```
 
-One-time per volume lifetime, not per boot — an existing directory's ownership is left alone.
+One-time per group and volume lifetime, not per boot — an existing directory's ownership is left alone.
 
 ## Verify
 
 ```bash
 docker compose exec wazuh.manager /var/ossec/bin/agent_groups -l
-docker compose exec wazuh.manager ls -la /var/ossec/etc/shared/phase-a-{linux,macos,windows}/
+docker compose exec wazuh.manager ls -la /var/ossec/etc/shared/phase-{a-linux,a-macos,a-windows,c-windows}/
 ```
 
 Want each group listed, and `agent.conf` and `merged.mg` present as `wazuh:wazuh` in each

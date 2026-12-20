@@ -38,7 +38,7 @@ const IMAGE = imageOf(readFileSync(resolve(ROOT, COMPOSE), "utf8"));
 const FIX = resolve(ROOT, "tools/fixtures/agentconf");
 const PLANTED = readFileSync(join(FIX, "planted-backslash.conf"));
 const CONTROL = readFileSync(join(FIX, "clean.conf"));
-const GROUPS = ["phase-a-linux", "phase-a-macos", "phase-a-windows"];
+const GROUPS = ["phase-a-linux", "phase-a-macos", "phase-a-windows", "phase-c-windows"];
 
 // The checker's output in the shape the box printed on the first real run, 2026-11-20,
 // against the pinned image: the OK line is bare, every log line opens with a timestamp.
@@ -453,7 +453,7 @@ describe("full run", () => {
     const f = fakeBox((c) => ({ ...wazuh(c), err: c.staged === "g1.conf" ? "unexpected diagnostic" : "" }));
     const out = run({ host: "box", root }, f.box);
     expect(out.code).toBe(2);
-    expect(out.results.map((r) => r.verdict.kind)).toEqual(["pass", "setup", "pass"]);
+    expect(out.results.map((r) => r.verdict.kind)).toEqual(["pass", "setup", "pass", "pass"]);
     expect(snapshot(root)).toEqual(before);
     expect(readFileSync(join(root, RECEIPT), "utf8")).toBe("sentinel\n");
   });
@@ -462,7 +462,7 @@ describe("full run", () => {
     const root = tree();
     const f = fakeBox(wazuh);
     run({ host: "box", root }, f.box);
-    expect(f.calls).toHaveLength(3);
+    expect(f.calls).toHaveLength(GROUPS.length);
     f.calls.forEach((c, i) => {
       expect(c.staged).toBe(`g${i}.conf`);
       expect(Object.keys(c.files)).toEqual([c.staged]);
@@ -489,8 +489,8 @@ describe("full run", () => {
     expect(line).toStartWith("FAIL phase-a-windows deploy/soc-recon/wazuh/shared/phase-a-windows/agent.conf: rejected by verify-agent-conf: ");
     expect(line).toContain("XMLERR: Element 'registry_ignore' not closed");
     expect(line).not.toContain("\n");
-    // The other two still pass on their own bytes.
-    expect(out.results.filter((r) => r.verdict.kind === "pass").map((r) => r.group)).toEqual(["phase-a-linux", "phase-a-macos"]);
+    // The other groups still pass on their own bytes.
+    expect(out.results.filter((r) => r.verdict.kind === "pass").map((r) => r.group)).toEqual(["phase-a-linux", "phase-a-macos", "phase-c-windows"]);
     expect(snapshot(root)).toEqual(before);
     expect(readFileSync(join(root, RECEIPT), "utf8")).toBe("sentinel\n");
   });
@@ -511,7 +511,7 @@ describe("full run", () => {
     writeFileSync(join(root, SHARED, "phase-a-windows/agent.conf"), PLANTED);
     const f = fakeBox((c) => (c.staged === "g0.conf" ? box(255, "", "ssh: connect to host box: timed out") : wazuh(c)));
     const out = run({ host: "box", root }, f.box);
-    expect(out.results.map((r) => r.verdict.kind)).toEqual(["setup", "pass", "rejected"]);
+    expect(out.results.map((r) => r.verdict.kind)).toEqual(["setup", "pass", "rejected", "pass"]);
     expect(out.code).toBe(1);
     expect(existsSync(join(root, RECEIPT))).toBe(false);
   });
@@ -526,7 +526,7 @@ describe("full run", () => {
     const replay = fakeBox((c) => (first ??= wazuh(c)));
     const a = run({ host: "box", root }, replay.box);
     expect(replay.calls[2].files["g2.conf"].equals(PLANTED)).toBe(true);
-    expect(a.results.map((r) => r.verdict.kind)).toEqual(["pass", "setup", "setup"]);
+    expect(a.results.map((r) => r.verdict.kind)).toEqual(["pass", "setup", "setup", "setup"]);
     expect((a.results[2].verdict as { why: string }).why).toContain("other bytes than this call sent");
     expect(a.code).toBe(2);
     expect(existsSync(join(root, RECEIPT))).toBe(false);
@@ -534,9 +534,9 @@ describe("full run", () => {
     const joined = run({ host: "box", root: tree() }, fakeBox((c) => box(0, wazuh(c).out + OK)).box);
     expect(joined.code).toBe(2);
     expect(joined.results.every((r) => r.verdict.kind === "setup")).toBe(true);
-    // A rejection that names g0 is credited to neither g1 nor g2, even behind their own hashes.
+    // A rejection that names g0 is credited to no other group, even behind their own hashes.
     const crossed = run({ host: "box", root: tree() }, fakeBox((c) => hashed(c, 1, rejectedOut("g0.conf"))).box);
-    expect(crossed.results.map((r) => r.verdict.kind)).toEqual(["rejected", "setup", "setup"]);
+    expect(crossed.results.map((r) => r.verdict.kind)).toEqual(["rejected", "setup", "setup", "setup"]);
   });
 
   test("a file saved while the run was on the box stops the receipt", () => {
