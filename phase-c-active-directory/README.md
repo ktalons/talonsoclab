@@ -24,7 +24,9 @@ Each runbook is run by hand first, one section at a time, and records what it sh
 | [07](runbooks/07-member-server-sensors.md) | Sysmon and the Wazuh agent on the member server and the workstation, proven from the manager | ✅ |
 | [08](runbooks/08-domain-controller-sensors.md) | Sysmon and the Wazuh agent on the domain controller, and what a DC's logs add | ✅ |
 
-The weaknesses planted on purpose come next.
+All four VMs share a checkpoint set, taken once the sensors were in and restored once to prove
+it works, so the range can return to a known state after each attack. A service account with an
+SPN and the weaknesses planted on purpose come next.
 
 ## Investigation scenarios
 

@@ -13,7 +13,7 @@
 | **A — Foundation SOC Stack** | Wazuh + Sysmon + Suricata, real-device agents, custom dashboards | <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> |
 | **A+ — Hardening** | Host timers with failure alerts, log retention, secrets out of argv, credential rotation, encrypted Tier 2 backups | <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> |
 | **B — Detection Engineering** | Sigma rule pack validated against MITRE ATT&CK | <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> |
-| **C — AD Attack & Defense** | Mini-AD, top-5 detection chain, purple-team report | ⏭ |
+| **C — AD Attack & Defense** | Mini-AD, top-5 detection chain, purple-team report | 🚧 |
 | **D — Honeynet + Threat Intel** | T-Pot and passive decoys into OpenCTI with threat-intel enrichment | 🔴 |
 
 <img src="assets/talon-glyph-64.png" width="20" align="top" alt=""> complete &nbsp;·&nbsp; 🚧 in progress &nbsp;·&nbsp; ⏭ next &nbsp;·&nbsp; 🔴 not started
