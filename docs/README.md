@@ -41,6 +41,9 @@ Every page in TalonSocLab, by phase, and what it covers.
 | [03 Domain controller](../phase-c-active-directory/runbooks/03-domain-controller.md) | From an empty VM to a promoted DC, fenced first and closed before any weakness |
 | [04 Certificate authority](../phase-c-active-directory/runbooks/04-certificate-authority.md) | An enterprise CA on the DC, what Windows chose with nothing named, and LDAP over TLS |
 | [05 Member server](../phase-c-active-directory/runbooks/05-member-server.md) | Server Core from the same pin, fenced, closed and joined, with the CA checked from the member |
+| [06 Workstation](../phase-c-active-directory/runbooks/06-workstation.md) | Windows 11 LTSC with a virtual TPM, closed, joined, and an ordinary user's first sign-in |
+| [07 Member server and workstation sensors](../phase-c-active-directory/runbooks/07-member-server-sensors.md) | Sysmon and a passworded Wazuh enrollment, refused first, then proven from the manager |
+| [08 Domain controller sensors](../phase-c-active-directory/runbooks/08-domain-controller-sensors.md) | The same on the DC, plus its audit policy, what the manager drops, and its volume |
 | [Chain two investigation plan](../phase-c-active-directory/chain-two-evidence-plan.md) | AD CS, machine-speed replay and the evidence needed to reconstruct it |
 
 ## Phase D: Honeynet and threat intelligence

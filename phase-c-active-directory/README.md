@@ -4,8 +4,9 @@ A small Windows domain, weak on purpose, built by hand on the lab's Hyper-V host
 
 The plan is a domain controller with a certificate authority, a member server, a workstation
 and a Kali attacker on one internal virtual switch. The switch is fenced, and the fence is
-tested from every side before anything weak joins. So far the range holds the attacker, a
-domain controller with its certificate authority, and a member server joined to the domain.
+tested from every side before anything weak joins. The range now holds all four:
+the attacker, a domain controller with its certificate authority, a member server and a
+workstation, both joined. Each Windows VM runs Sysmon and a Wazuh agent.
 
 ## Runbooks
 
@@ -19,8 +20,11 @@ Each runbook is run by hand first, one section at a time, and records what it sh
 | [03](runbooks/03-domain-controller.md) | The domain controller: fenced before first start, installed, patched once, promoted, way out closed | ✅ |
 | [04](runbooks/04-certificate-authority.md) | The certificate authority: an enterprise CA on the DC, its defaults read back, LDAP over TLS on | ✅ |
 | [05](runbooks/05-member-server.md) | The member server: Server Core, fenced, patched once, way out closed, joined to the domain | ✅ |
+| [06](runbooks/06-workstation.md) | The workstation: Windows 11 LTSC with a virtual TPM, fenced, patched once, joined, an ordinary user signed in | ✅ |
+| [07](runbooks/07-member-server-sensors.md) | Sysmon and the Wazuh agent on the member server and the workstation, proven from the manager | ✅ |
+| [08](runbooks/08-domain-controller-sensors.md) | Sysmon and the Wazuh agent on the domain controller, and what a DC's logs add | ✅ |
 
-The workstation and the weaknesses planted on purpose come next.
+The weaknesses planted on purpose come next.
 
 ## Investigation scenarios
 

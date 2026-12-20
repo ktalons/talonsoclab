@@ -39,7 +39,17 @@
       "media_build": "26100.1742",
       "source": "Microsoft Evaluation Center, fetched over HTTPS 2026-12-05",
       "publisher_hash": null,
-      "evaluation_days": 90
+      "evaluation_days": 90,
+      "installed": [
+        {
+          "vm": "WS01",
+          "edition": "Windows 11 Enterprise LTSC 2024 Evaluation",
+          "installed_build": "26100.10253",
+          "updates": ["KB5043113", "KB5135565", "KB5124007", "KB5143899", "KB5137282", "KB5050575", "KB5135000"],
+          "patched_and_frozen": "2026-12-20",
+          "evaluation_ends": "2027-03-20"
+        }
+      ]
     },
     {
       "role": "attacker",
