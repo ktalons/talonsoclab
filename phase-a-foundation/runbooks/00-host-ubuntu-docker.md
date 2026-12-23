@@ -53,16 +53,16 @@ sudo apt update && sudo apt -y install docker-ce docker-ce-cli containerd.io \
   docker-buildx-plugin docker-compose-plugin
 sudo usermod -aG docker talon                        # log out/in to take effect
 
-# UFW — deny inbound by default, Wazuh ports from the LAN only
+# UFW — deny inbound by default, SSH from the admin machine only
 sudo ufw default deny incoming
 sudo ufw default allow outgoing
-for p in 22 443 1514 1515 55000; do
-  sudo ufw allow from 192.168.x.0/24 to any port $p proto tcp
-done
+sudo ufw allow from <admin-ip> to any port 22 proto tcp
 sudo ufw enable && sudo ufw status verbose
 ```
 
-Port roles: `443` dashboard, `1514` agent data, `1515` agent enrollment, `55000` Wazuh API.
+ufw guards the host itself, which here means SSH. It does not guard the stack: Docker forwards
+a published port to its container, and a forwarded packet never meets ufw. Section 6 limits
+those ports once the stack is up.
 
 ## 4. Pin the IP — [SSH]
 
@@ -148,13 +148,75 @@ Before F7 the accepted line was `exited 1`, after the failed multigroups copy fr
 Any other error is a real failure. Check that all three agents are Active in the dashboard,
 and that 100330 fires about 5 min after boot.
 
+## 6. Limit the published ports — [SSH]
+
+Do this after the stack is running.
+
+Port roles: `443` dashboard, `1514` agent data, `1515` agent enrollment, `55000` Wazuh API.
+
+| Piece | What it does |
+|---|---|
+| `systemd/soc-recon-ports.sh` | Replaces the `DOCKER-USER` chain in one commit: `443` and `55000` from the admin sources, `1514` and `1515` from the agent sources, everything else arriving on the LAN interface for a container dropped. |
+| `systemd/soc-recon-ports.service` | Runs it each time `docker.service` starts. A reboot empties the chain. |
+| `/etc/default/soc-recon-ports` | The interface and the addresses. It lives on the box only and is never committed. |
+
+Write the settings file. `ADMIN` and `AGENTS` each take one or more IPv4 addresses or
+networks, separated by spaces:
+
+```bash
+sudo install -o root -g root -m 0600 /dev/null /etc/default/soc-recon-ports
+sudoedit /etc/default/soc-recon-ports
+```
+
+```text
+IF=<lan-interface>
+ADMIN=<admin-ip>
+AGENTS=<lan-subnet>/24
+```
+
+Install and run, from `deploy/soc-recon`:
+
+```bash
+sudo install -o root -g root -m 0755 systemd/soc-recon-ports.sh /usr/local/sbin/
+sudo install -o root -g root -m 0644 systemd/soc-recon-ports.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable soc-recon-ports.service
+sudo systemctl start soc-recon-ports.service
+journalctl -u soc-recon-ports.service -n 3 --no-pager
+sudo iptables -S DOCKER-USER
+```
+
+Want: `published ports limited on <lan-interface>: 1 admin, 1 agent sources`, and a chain that
+ends in `-j DROP`.
+
+Then prove it from outside the box:
+
+- From the admin machine: `443` and `55000` open.
+- From any other LAN machine: `443` and `55000` filtered, `1514` open.
+- Ten minutes later every agent still reads `Active`. An agent that arrives from a network
+  outside `AGENTS` goes `Disconnected`: add its source to `AGENTS` and start the unit again.
+
+Limits:
+
+- **A bad settings file changes nothing.** The script exits 1 and leaves the chain as it was;
+  stock rule 40704 alerts on the failed unit.
+- **Between a reboot and this unit, the chain is empty.** For those seconds the published ports
+  answer whoever can reach the box.
+- **IPv4 only.** The stack publishes on IPv6 as well, through Docker's proxy on the host, and ufw
+  denies that path by default.
+- **`ADMIN` is an address.** If the admin machine's address changes, the dashboard and API stop
+  answering it until the file is edited. Reserve the address on the router.
+
+To take it out: `sudo iptables -F DOCKER-USER`, then disable the unit and remove its two files.
+
 ## Acceptance — Phase 0.1
 
 - [x] Ubuntu Server 26.04 LTS booting, Windows gone
 - [x] `ssh talon@<box-ip>` logs in with key, no password prompt
 - [x] `sysctl vm.max_map_count` ≥ `262144` (26.04 defaults to 1048576)
 - [x] `docker compose version` succeeds; the login user in the `docker` group
-- [x] `ufw status` → deny incoming, LAN-only allows on 22/443/1514/1515/55000
+- [x] `ufw status` → deny incoming, one allow: 22 from the admin machine
+- [ ] `iptables -S DOCKER-USER` ends in `-j DROP`; dashboard and API answer the admin machine only
 - [x] Box IP pinned by DHCP reservation and recorded
 
 Next: [`01-network-switch-cutover.md`](01-network-switch-cutover.md), then the stack itself

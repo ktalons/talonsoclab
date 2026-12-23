@@ -1,0 +1,30 @@
+# ******************************************************************************
+# *Title: soc-recon Published Ports*
+# *Author: Kyle Versluis*
+# *Description: Limits the Docker-published ports after every Docker start.*
+# ******************************************************************************
+# The rules live in soc-recon-ports.sh, installed root-owned to /usr/local/sbin,
+# and the addresses in /etc/default/soc-recon-ports (runbook 00, section 6).
+# A reboot empties the DOCKER-USER chain, so this runs with each Docker start.
+
+[Unit]
+Description=Limit who reaches the ports Docker publishes
+Documentation=https://github.com/ktalons/talonsoclab/blob/main/phase-a-foundation/runbooks/00-host-ubuntu-docker.md
+After=docker.service
+OnFailure=soc-recon-unit-failed@%n.service
+
+[Service]
+Type=oneshot
+TimeoutStartSec=60s
+# The overrides exist for the tests. Unset here, so `systemctl set-environment`
+# cannot set them for the unit.
+UnsetEnvironment=PORTS_PATH PORTS_CONF PORTS_OWNER
+# NOTE: not strict. iptables-restore takes its lock under /run.
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+ExecStart=/usr/local/sbin/soc-recon-ports.sh
+
+[Install]
+WantedBy=docker.service
