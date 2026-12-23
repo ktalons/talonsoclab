@@ -12,6 +12,10 @@
   unattended-upgrades never reboots the box, so a pending reboot waits on Kyle.
   Failures are not graded here: the unit exits 1 and stock 40704 alerts.
 
+  100332 takes the line soc-recon-manager-check.sh writes after it restarted a
+  manager that came up with no daemons (runbook 13, section 3). Level 7: it healed,
+  and a start that needed healing is worth a look.
+
   NOTE: these rules fire for any agent, so a forged line elsewhere still shows.
 -->
 <group name="local,soc_recon,reboot_check,">
@@ -26,6 +30,12 @@
     <program_name>^soc-recon-reboot-check.sh$</program_name>
     <regex type="pcre2">^reboot required: </regex>
     <description>soc-recon: SOC box is waiting on a reboot (new kernel or libraries).</description>
+  </rule>
+
+  <rule id="100332" level="7">
+    <program_name>^soc-recon-manager-check.sh$</program_name>
+    <regex type="pcre2">^manager daemons were down after a start, restarted$</regex>
+    <description>soc-recon: the Wazuh manager came up with no daemons and was restarted.</description>
   </rule>
 
 </group>

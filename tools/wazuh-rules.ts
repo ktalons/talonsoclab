@@ -12,7 +12,7 @@ import { join, relative } from "node:path";
 
 // *--- Configuration ---*
 
-// Phase B detection pack ids (ISA Constraints). 100300-100331 belong to Phase A, so the
+// Phase B detection pack ids (ISA Constraints). 100300-100332 belong to Phase A, so the
 // EID-3 rules start at 100340. The B.3 rules on Sysmon events 1, 11, 13 and 22 take
 // 100400-100499.
 export const PACK_RANGES: [number, number][] = [

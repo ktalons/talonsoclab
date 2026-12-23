@@ -1,0 +1,37 @@
+# ******************************************************************************
+# *Title: soc-recon Manager Check*
+# *Author: Kyle Versluis*
+# *Description: Checks the Wazuh manager after every Docker daemon start.*
+# ******************************************************************************
+# The check lives in soc-recon-manager-check.sh, installed root-owned to
+# /usr/local/sbin (runbook 13, section 3). There is no timer: an empty manager
+# follows a Docker start, and every command a timer ran would be an audit alert.
+
+[Unit]
+Description=Restart a Wazuh manager that came up with no daemons
+Documentation=https://github.com/ktalons/talonsoclab/blob/main/phase-a-foundation/runbooks/13-host-watchdog.md
+After=docker.service
+# A kill at the time limit or an exec error logs no status=1/FAILURE line of its
+# own. The handler logs one for it.
+OnFailure=soc-recon-unit-failed@%n.service
+
+[Service]
+# NOTE: not oneshot. The script waits for minutes, and a oneshot would hold the
+# boot's job queue open all that time.
+Type=exec
+# Above the script's own waits.
+RuntimeMaxSec=45min
+TimeoutStopSec=30s
+IgnoreSIGPIPE=yes
+# The overrides exist for the tests. Unset here, so `systemctl set-environment`
+# cannot set them for the unit.
+UnsetEnvironment=MANAGER_CHECK_PATH MANAGER_CHECK_GRACE MANAGER_CHECK_PAUSE
+ProtectSystem=strict
+# The backup hold sits in the checkout, which can live under /home.
+ProtectHome=read-only
+PrivateTmp=yes
+NoNewPrivileges=yes
+ExecStart=/usr/local/sbin/soc-recon-manager-check.sh
+
+[Install]
+WantedBy=docker.service

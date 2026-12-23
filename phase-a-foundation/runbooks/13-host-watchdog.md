@@ -96,7 +96,54 @@ Want: `10`, `1`, `1`. The trade-off is deliberate: a soft lockup that might have
 own now reboots the box instead. On a monitoring host, a reboot is better than a hang that may
 never end.
 
-## 3. What a watchdog reboot does
+## 3. A manager that comes up empty is restarted — [SSH]
+
+When the stack starts with the host, the indexer and manager start together. On a busy start the
+API can miss its start window (`wazuh-apid did not start correctly`, `2-manager: exited 1`), and
+then no daemon runs while the container still reads `Up`. Docker sees nothing wrong, so nothing
+restarts it. A calm restart starts all ten daemons.
+
+| Piece | What it does |
+|---|---|
+| `systemd/soc-recon-manager-check.service` | Runs the check each time `docker.service` starts: at boot, and after a Docker upgrade. |
+| `systemd/soc-recon-manager-check.sh` | Waits five minutes on one container start, then looks for three of the manager's daemons with `docker top`. Missing in two looks a minute apart, it restarts the container once. |
+| Rule 100332, level 7 | `manager daemons were down after a start, restarted` |
+| Rule 40704 | The check failed, or the manager is still down after its one restart. |
+
+It leaves the manager alone when the container is stopped, when the process list cannot be read,
+and while a Tier 2 backup hold stands ([runbook 09](09-tier2-backups.md), section 2). There is no
+timer: an empty manager follows a Docker start, and auditd logs every command a timer would run.
+
+Pull first, then install the rule file on the manager the way every config change goes in
+(runbook 06, section 3). Then, from `deploy/soc-recon`:
+
+```bash
+sudo install -o root -g root -m 0755 systemd/soc-recon-manager-check.sh /usr/local/sbin/
+sudo install -o root -g root -m 0644 systemd/soc-recon-manager-check.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable soc-recon-manager-check.service
+sudo systemctl start soc-recon-manager-check.service
+# then, about 6 min later:
+journalctl -u soc-recon-manager-check.service -n 5 --no-pager
+```
+
+Want: `manager daemons up, nothing done`.
+
+Prove the repair once, with no backup run going. Stop the daemons inside the running container,
+then start the check:
+
+```bash
+docker compose exec -T wazuh.manager /var/ossec/bin/wazuh-control stop
+sudo systemctl start soc-recon-manager-check.service
+# then, about 8 min later:
+journalctl -u soc-recon-manager-check.service -n 5 --no-pager
+docker compose exec -T wazuh.manager /var/ossec/bin/wazuh-control status
+```
+
+Want: `manager daemons were down after a start, restarted`, ten daemons running, and rule 100332
+in the dashboard.
+
+## 4. What a watchdog reboot does
 
 It is an ordinary boot. The stack starts the way it does after any power-on, and anything a
 boot would install or run, this boot does too. The kernel log from before a freeze is usually
@@ -109,19 +156,18 @@ window with a fresh backup.
 
 ## Known gaps
 
-- **A busy boot can leave the manager up but empty.** When the stack starts with the host,
-  the indexer and manager start together. `wazuh-control` can kill the API when it misses its
-  start window (`wazuh-apid did not start correctly`, `2-manager: exited 1`), and then no daemon
-  runs while the container still reads `Up`. A calm `docker compose restart wazuh.manager`
-  starts all ten daemons. After any reboot, watchdog or not, read `wazuh-control status` before
-  trusting the stack. An automatic retry has to tell this failure apart from the backup hold's
-  held start, which also exits non-zero on purpose ([runbook 09](09-tier2-backups.md)).
+- **Only a start is checked.** Daemons that die later, on a manager that started well, are not
+  seen by this check.
+- **A manager that stays down cannot alert about itself.** The failure line waits in the host's
+  journal and reaches the manager once it is back. After any reboot, `wazuh-control status` is
+  still the proof.
 
 ## Undo
 
 ```bash
-sudo systemctl disable itco-wdt.service
+sudo systemctl disable itco-wdt.service soc-recon-manager-check.service
 sudo rm /etc/systemd/system.conf.d/10-watchdog.conf /etc/sysctl.d/90-panic-reboot.conf /etc/systemd/system/itco-wdt.service
+sudo rm /etc/systemd/system/soc-recon-manager-check.service /usr/local/sbin/soc-recon-manager-check.sh
 sudo systemctl daemon-reexec
 sudo sysctl -w kernel.panic=0 kernel.softlockup_panic=0 kernel.hardlockup_panic=0
 ```
@@ -133,4 +179,6 @@ sudo sysctl -w kernel.panic=0 kernel.softlockup_panic=0 kernel.hardlockup_panic=
   back, and `wdctl` shows a 30-second timeout
 - `kernel.panic`, `kernel.softlockup_panic` and `kernel.hardlockup_panic` read `10`, `1`, `1`
 - Every container still `Up` after `daemon-reexec`, and every agent Active
+- The manager check reads `manager daemons up, nothing done` on a healthy start, and the planted
+  stop in section 3 ends in one restart and rule 100332
 - After a reboot, the same reads come back without running anything by hand
