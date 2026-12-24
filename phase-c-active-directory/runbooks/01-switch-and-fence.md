@@ -156,10 +156,14 @@ planted on it:
 ```powershell
 Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Allow -Direction Outbound -RemoteIPAddress <range-subnet> -Weight 40
 Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Deny -Direction Outbound -RemoteIPAddress 0.0.0.0/0 -Weight 10
+Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Deny -Direction Outbound -RemoteIPAddress "::/0" -Weight 9
 ```
 
 The allow for the range's own subnet comes first because these rules sit on the adapter:
 without it, a deny-all would also cut one range VM off from another.
+
+`0.0.0.0/0` means every IPv4 address and nothing else, and section 8 found that traffic no
+rule names is allowed. The third line is the same deny for IPv6.
 
 ## 7. Test every side again — [KALI], [MAC], [BOX]
 

@@ -376,12 +376,13 @@ hash is good only for the day it was read.
 $vm = "dc01"
 Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Allow -Direction Outbound -RemoteIPAddress <range-subnet> -Weight 40
 Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Deny -Direction Outbound -RemoteIPAddress 0.0.0.0/0 -Weight 10
+Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Deny -Direction Outbound -RemoteIPAddress "::/0" -Weight 9
 Get-VMNetworkAdapterExtendedAcl -VMName $vm | Format-Table Action, Direction, RemoteIPAddress, RemotePort, Weight
 ```
 
-Want: five rules. Heaviest first, a packet leaving the DC is now allowed to the SOC host's
+Want: six rules. Heaviest first, a packet leaving the DC is now allowed to the SOC host's
 two agent ports, refused to the rest of the home LAN, allowed to the range, and refused to
-everything else.
+everything else, over IPv4 and then over IPv6.
 
 Prove it at once, on **[DC]**:
 

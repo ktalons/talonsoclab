@@ -264,6 +264,7 @@ two versions until one is chosen.
 $vm = "srv01"
 Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Allow -Direction Outbound -RemoteIPAddress <range-subnet> -Weight 40
 Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Deny -Direction Outbound -RemoteIPAddress 0.0.0.0/0 -Weight 10
+Add-VMNetworkAdapterExtendedAcl -VMName $vm -Action Deny -Direction Outbound -RemoteIPAddress "::/0" -Weight 9
 Get-VMNetworkAdapterExtendedAcl -VMName $vm | Format-Table Action, Direction, RemoteIPAddress, RemotePort, Weight
 ```
 

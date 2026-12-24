@@ -301,13 +301,14 @@ $a = @{ VMName = 'ws01'; Direction = 'Outbound' }
 $f = 'Add-VMNetworkAdapterExtendedAcl'
 & $f @a -Action Allow -RemoteIPAddress <range-subnet> -Weight 40
 & $f @a -Action Deny -RemoteIPAddress 0.0.0.0/0 -Weight 10
+& $f @a -Action Deny -RemoteIPAddress "::/0" -Weight 9
 Get-VMNetworkAdapterExtendedAcl ws01 |
   ft Action, RemoteIPAddress, RemotePort, Weight
 ```
 
-Want: five rules. Run twice, the two `Add` lines fail with `0x800700B7` ("Cannot create a
+Want: six rules. Run twice, the `Add` lines fail with `0x800700B7` ("Cannot create a
 file when that file already exists"). Hyper-V refuses a duplicate rule, so the list stays at
-five and nothing needs undoing.
+six and nothing needs undoing.
 
 ## 8. The fence, from its own side — [WIN], [KALI]
 
